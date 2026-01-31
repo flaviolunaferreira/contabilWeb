@@ -44,19 +44,14 @@ const Store = {
             this.transactions = await window.DB.getAllTransactions() || [];
             this.cards = await window.DB.getAllCards() || [];
             this.recurrences = await window.DB.getRecurring() || [];
-            
             const dbCats = await window.DB.getAllCategories() || [];
             if (dbCats && dbCats.length > 0) {
-                // Mapeia do DB
                 this.categories = dbCats;
             } else {
-                // Se DB vazio, salva as padrão
                 for(const c of this.categories) await window.DB.addCategory(c);
             }
             this.categories.sort((a,b) => a.name.localeCompare(b.name));
-
             await this.checkRecurringGenerator();
-
         } catch(e) {
             console.error("Erro ao carregar DB", e);
             alert("Erro ao carregar banco de dados!");
@@ -64,55 +59,42 @@ const Store = {
     },
     async checkRecurringGenerator() {
         if(!this.recurrences || !this.recurrences.length) return;
-        
         const now = new Date();
         const currentMonth = now.getMonth();
         const currentYear = now.getFullYear();
-        
         let newTransactions = [];
-        
         for(const rule of this.recurrences) {
-             // Verificar se já existe transação gerada para este mês (recurrence_id e data no mês atual)
-             const exists = this.transactions.some(t => {
-                 if(t.recurrence_id !== rule.id) return false;
-                 // Parse date YYYY-MM-DD
-                 const parts = t.date.split('-');
-                 // parts[0] = Year, parts[1] = Month (01-12)
-                 return parseInt(parts[1]) - 1 === currentMonth && parseInt(parts[0]) === currentYear;
-             });
-             
-             if(!exists) {
-                 // Gerar
-                 let day = rule.day;
-                 // Validar dia (ex: 31 em Fev)
-                 const maxDimensions = new Date(currentYear, currentMonth+1, 0).getDate();
-                 day = Math.min(day, maxDimensions);
-                 
-                 const dateStr = `${currentYear}-${String(currentMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-                 
-                 newTransactions.push({
-                     id: Math.floor(Date.now() + Math.random() * 1000), // Temp ID
-                     desc: rule.desc,
-                     amount: rule.amount,
-                     date: dateStr,
-                     method: 'debit', // Padrão
-                     status: 'pending',
-                     type: 'expense',
-                     cardId: null,
-                     use5thDay: false,
-                     category: rule.category,
-                     checked: false,
-                     recurrence_id: rule.id
-                 });
-             }
+            const exists = this.transactions.some(t => {
+                if(t.recurrence_id !== rule.id) return false;
+                const parts = t.date.split('-');
+                return parseInt(parts[1]) - 1 === currentMonth && parseInt(parts[0]) === currentYear;
+            });
+            if(!exists) {
+                let day = rule.day;
+                const maxDimensions = new Date(currentYear, currentMonth+1, 0).getDate();
+                day = Math.min(day, maxDimensions);
+                const dateStr = `${currentYear}-${String(currentMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+                newTransactions.push({
+                    id: Math.floor(Date.now() + Math.random() * 1000),
+                    desc: rule.desc,
+                    amount: rule.amount,
+                    date: dateStr,
+                    method: 'debit',
+                    status: 'pending',
+                    type: 'expense',
+                    cardId: null,
+                    use5thDay: false,
+                    category: rule.category,
+                    checked: false,
+                    recurrence_id: rule.id
+                });
+            }
         }
-        
         if(newTransactions.length > 0) {
             console.log("Gerando recorrências:", newTransactions);
             for(const t of newTransactions) {
                 await window.DB.saveTransaction(t);
             }
-            // Recarrega transações para view atualizada
             this.transactions = await window.DB.getAllTransactions();
         }
     },
@@ -131,7 +113,7 @@ const Store = {
     },
     async saveTransaction(t) {
         await window.DB.saveTransaction(t);
-        await this.init(); // Recarrega tudo para garantir sincronia
+        await this.init();
     },
     async deleteTransaction(id) {
         await window.DB.deleteTransaction(id);
@@ -146,11 +128,9 @@ const Store = {
         await this.init();
     },
     async addCategory(catObj) {
-        // catObj: {name, type, color, icon, budget_limit} ou string (compatibilidade)
         if(typeof catObj === 'string') {
             catObj = { name: catObj.trim(), type: 'variable', color: '#64748b', icon: 'fa-tag', budget_limit: 0 };
         }
-        
         if (catObj.name && !this.categories.some(c => c.name === catObj.name)) {
             await window.DB.addCategory(catObj);
             await this.init();
@@ -162,7 +142,6 @@ const Store = {
         const cat = this.categories.find(c => c.name === name);
         if(cat) {
             cat.budget_limit = parseFloat(amount) || 0;
-            // Preserva outros campos
             await window.DB.updateCategory(cat);
         }
     },
@@ -808,138 +787,38 @@ const App = {
 
     render() {
         this.processTransactions();
-        const m = this.currentDate.getMonth(), y = this.currentDate.getFullYear();
-        this.updateSafe('header-date', this.currentDate.toLocaleString('pt-BR', { month: 'long', year: 'numeric' }));
-
-        const categoryFilter = document.getElementById('category-filter')?.value || '';
-        let monthTrans = this.processedTransactions.filter(t => t.effectiveDate.getMonth() === m && t.effectiveDate.getFullYear() === y);
-        
-        if (categoryFilter) {
-            monthTrans = monthTrans.filter(t => t.category === categoryFilter);
-        }
-
-        let incReal = 0, incPend = 0, expReal = 0, expPend = 0;
-        monthTrans.forEach(t => {
-            if (t.type === 'income') {
-                if (t.status === 'paid') incReal += t.amount; else incPend += t.amount;
-            } else {
-                if (t.status === 'paid') expReal += t.amount; else expPend += t.amount;
-            }
-        });
-
-        // CÁLCULO DE RESERVA (DIA 1 A 5)
-        let reserveAmount = 0;
-        monthTrans.forEach(t => {
-            if (t.type === 'expense' && t.status === 'pending' && t.effectiveDate.getDate() <= 5) {
-                reserveAmount += t.amount;
-            }
-        });
-
-        // SALDOS ACUMULADOS
-        let balReal = 0; 
-        let balProj = 0; 
-        let endOfViewMonth = new Date(y, m + 1, 0, 23, 59, 59);
-
-        const dateInput = document.getElementById('preverSaldoData');
-        if (dateInput && dateInput.value) {
-            endOfViewMonth = new Date(dateInput.value + 'T23:59:59');
-        }
-
-        this.processedTransactions.forEach(t => {
-            if (t.status === 'paid') {
-                if (t.type === 'income') balReal += t.amount; else balReal -= t.amount;
-            }
-            if (t.effectiveDate <= endOfViewMonth) {
-                if (t.type === 'income') balProj += t.amount; else balProj -= t.amount;
-            }
-        });
-
-        if(this.currentView === 'dashboard') {
-            this.updateSafe('kpi-income', this.fmt(incReal + incPend));
-            this.updateSafe('kpi-inc-real', this.fmt(incReal));
-            this.updateSafe('kpi-inc-pend', this.fmt(incPend));
-
-            this.updateSafe('kpi-expense', this.fmt(expReal + expPend));
-            this.updateSafe('kpi-exp-real', this.fmt(expReal));
-            this.updateSafe('kpi-exp-pend', this.fmt(expPend));
-
-            this.updateSafe('kpi-projected', this.fmt(balProj));
-            
-            // CARD INTELIGENTE DE SALDO LIVRE
-            let freeBalance = balReal - expPend;
-            this.updateSafe('kpi-free-balance', this.fmt(freeBalance));
-            this.updateSafe('kpi-current-cash', this.fmt(balReal));
-            this.updateSafe('kpi-reserve', `- ${this.fmt(expPend)}`);
-            this.updateSafe('sidebar-balance', this.fmt(freeBalance));
-
-            this.renderChart(monthTrans);
-            this.renderCategoryChart(monthTrans);
-            this.renderAgenda(monthTrans);
-            this.renderDashboardSummary(monthTrans);
-            this.renderBudgetProgress(monthTrans);
-        }
-        if(this.currentView === 'lancamentos') this.renderList(monthTrans);
-        
-        if(this.currentView === 'analise') this.renderAnalise(monthTrans);
-        if(this.currentView === 'conselheiro') this.renderConselheiro();
-        if(this.currentView === 'cadastros') this.renderCadastros();
-
-        // LÓGICA DE CARTÕES
-        if(this.currentView === 'cartoes') {
-            const grid = document.getElementById('cards-grid');
-            if(grid) {
-                let totalMonthInvoice = 0;
-                grid.innerHTML = Store.cards.map(c => {
-                    const totalDebt = Store.transactions.filter(t => t.cardId == c.id && t.type === 'expense' && t.status === 'pending').reduce((a,b)=>a+b.amount,0);
-                    const monthInvoice = monthTrans.filter(t => t.cardId == c.id && t.type === 'expense').reduce((a,b)=>a+b.amount,0);
-                    const isPaid = monthTrans.filter(t => t.cardId == c.id && t.type === 'expense').every(t => t.status === 'paid') && monthInvoice > 0;
-                    const statusText = monthInvoice === 0 ? "Sem fatura" : (isPaid ? "Paga" : "Aberta");
-
-                    totalMonthInvoice += monthInvoice;
-                    const pct = Math.min(100, (totalDebt/c.limit)*100);
-
-                    return `<div class="card-visa p-6 rounded-[24px] h-60 flex flex-col justify-between shadow-xl relative overflow-hidden">
-                        <div class="relative z-10 flex justify-between items-start">
-                            <div><p class="text-[10px] text-slate-300 font-bold uppercase tracking-widest">${c.name}</p><h3 class="text-2xl font-black mt-1">${this.fmt(monthInvoice)}</h3><p class="text-[10px] ${isPaid?'text-emerald-400':'text-slate-300'} font-bold uppercase mt-1">Fatura do Mês: ${statusText}</p></div>
-                            <div class="flex gap-2">
-                                <button onclick="App.viewCardDetails(${c.id}, '${c.name}')" class="text-white/60 hover:text-white hover:bg-white/10 w-8 h-8 rounded-lg transition flex items-center justify-center" title="Ver despesas">
-                                    <i class="fas fa-eye"></i>
-                                </button>
-                                <i class="fab fa-cc-visa text-3xl opacity-50"></i>
-                            </div>
-                        </div>
-                        <div class="relative z-10">
-                            <div class="flex justify-between text-[10px] font-bold mb-1 uppercase text-slate-400"><span>Limite Usado (Total)</span><span>${Math.round(pct)}%</span></div>
-                            <div class="h-1.5 w-full bg-slate-700 rounded-full overflow-hidden"><div class="h-full bg-emerald-400 transition-all duration-500" style="width: ${pct}%"></div></div>
-                            <div class="flex justify-between mt-1 text-[10px] text-slate-400"><span>${this.fmt(totalDebt)} total</span><span>${this.fmt(c.limit)} limite</span></div>
-                        </div>
-                        <div class="relative z-10 flex justify-between items-end border-t border-white/10 pt-3">
-                            <div><p class="text-[8px] text-slate-400 uppercase font-black">Fecha</p><p class="font-bold text-sm">Dia ${c.closing}</p></div>
-                            <div class="text-right"><p class="text-[8px] text-slate-400 uppercase font-black">Vence</p><p class="font-bold text-sm">Dia ${c.due}</p></div>
-                            <button onclick="App.deleteCard(${c.id})" class="absolute bottom-0 left-[50%] translate-x-[-50%] text-white/20 hover:text-white transition"><i class="fas fa-trash"></i></button>
-                        </div>
-                    </div>`;
-                }).join('');
-                this.updateSafe('cards-total-month', this.fmt(totalMonthInvoice));
-            }
+        const view = this.currentView;
+        const viewMap = {
+            dashboard: 'DashboardView',
+            lancamentos: 'LancamentosView',
+            cartoes: 'CartoesView',
+            analise: 'AnaliseView',
+            conselheiro: 'ConselheiroView',
+            cadastros: 'CadastrosView',
+            config: 'ConfigView'
+        };
+        if (viewMap[view]) {
+            import(`./views/${viewMap[view]}.js`).then(module => {
+                module.default.render(document.getElementById(`view-${view}`), {
+                    store: Store,
+                    app: this
+                });
+            });
         }
     },
-
+    // Métodos migrados para dentro do objeto App
     renderDashboardSummary(data) {
+        // ...código original do método...
         const grouping = document.getElementById('agrupamentoPeriodo')?.value || 'descricao';
         const container = document.getElementById('dashboard-summary-table');
         if (!container) return;
-
         this.updateSafe('tituloResumo', 
             grouping === 'dia' ? 'Demonstrativo por Dia' : 
             grouping === 'semana' ? 'Demonstrativo por Semana' : 
             grouping === 'mes' ? 'Demonstrativo por Mês' : 'Resumo por Descrição'
         );
-        
         this.updateSafe('headerPeriodo', grouping === 'descricao' ? 'Descrição' : 'Período');
-
         let groups = {};
-        
         data.forEach(t => {
             let key, sortKey;
             if (grouping === 'dia') {
@@ -957,9 +836,7 @@ const App = {
                 key = t.desc;
                 sortKey = key;
             }
-
             if (!groups[key]) groups[key] = { label: grouping==='dia' ? `Dia ${key}` : key, count: 0, income: 0, expense: 0, balance: 0, paid: 0, pending: 0, sortInfo: sortKey };
-            
             groups[key].count++;
             const amt = t.amount;
             if (t.type === 'income') {
@@ -971,12 +848,10 @@ const App = {
             }
             if (t.status === 'paid') groups[key].paid += amt; else groups[key].pending += amt;
         });
-
         let sortedKeys = Object.keys(groups).sort((a,b) => {
             if(grouping === 'descricao') return a.localeCompare(b);
             return groups[a].sortInfo - groups[b].sortInfo;
         });
-        
         container.innerHTML = sortedKeys.map(k => {
             const g = groups[k];
             return `<tr>
@@ -994,31 +869,24 @@ const App = {
             </tr>`;
         }).join('');
     },
-
     renderBudgetProgress(monthTrans) {
+        // ...código original do método...
         const container = document.getElementById('budget-progress-container');
         if(!container) return;
-        
-        // Agrupar gastos por categoria
         const expensesByCat = {};
         monthTrans.filter(t => t.type === 'expense').forEach(t => {
             expensesByCat[t.category] = (expensesByCat[t.category] || 0) + t.amount;
         });
-        
         let html = '';
         let hasBudgets = false;
-
         Store.categories.forEach(c => {
             if(c.budget_limit > 0) {
                 hasBudgets = true;
                 const spent = expensesByCat[c.name] || 0;
                 const pct = Math.min(100, (spent / c.budget_limit) * 100);
                 const isOver = spent > c.budget_limit;
-                
-                // Cores: Safe (Emerald) < 80% < Warning (Amber) < 100% < Danger (Rose)
                 let statusColor = 'bg-emerald-500';
                 let textColor = 'text-emerald-600';
-                
                 if(isOver) {
                     statusColor = 'bg-rose-500';
                     textColor = 'text-rose-600';
@@ -1026,7 +894,6 @@ const App = {
                     statusColor = 'bg-amber-400';
                     textColor = 'text-amber-600';
                 }
-                
                 html += `
                 <div class="bg-slate-50 rounded-xl p-4 border border-slate-100 hover:shadow-md transition">
                     <div class="flex justify-between items-center mb-2">
@@ -1046,7 +913,6 @@ const App = {
                 </div>`;
             }
         });
-        
         if(!hasBudgets) {
             container.innerHTML = `<div class="col-span-1 md:col-span-3 flex flex-col items-center justify-center text-slate-400 py-6 border-2 border-dashed border-slate-200 rounded-xl">
                 <i class="fas fa-bullseye text-3xl mb-2 opacity-30"></i>
@@ -1058,84 +924,6 @@ const App = {
         }
     },
 
-    renderList(data) {
-        const tbody = document.getElementById('transactions-table');
-        if(!tbody) return;
-        
-        const groupBy = document.getElementById('agrupamentoRelatorio')?.value || 'none';
-        const term = document.getElementById('search-input')?.value.toLowerCase() || '';
-        
-        let sorted = data.filter(t => t.desc.toLowerCase().includes(term));
-        sorted.sort((a,b) => a.effectiveDate - b.effectiveDate);
-
-        const createRow = (t) => {
-            const isInc = t.type === 'income';
-            let stClass = t.status === 'paid' ? 'status-paid' : 'status-pending';
-            if(t.status === 'pending' && t.effectiveDate < new Date().setHours(0,0,0,0)) stClass = 'status-overdue';
-            
-            return `<tr>
-                <td class="p-4 text-slate-700 font-bold">${t.effectiveDate.toLocaleDateString('pt-BR')}${t.displayNote?`<div class="text-[10px] italic text-slate-500">${t.displayNote}</div>`:''}</td>
-                <td class="p-4 font-extrabold text-slate-900">${t.desc}</td>
-                <td class="p-4">${t.category ? `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-100 text-[#004d2c] text-xs font-black uppercase"><i class="fas fa-tag"></i> ${t.category}</span>` : '<span class="text-slate-400 text-xs">Sem categoria</span>'}</td>
-                <td class="p-4 text-xs font-bold uppercase text-slate-600">${t.method==='credit'?`<i class="fas fa-credit-card text-amber-500"></i> ${t.originLabel}`:'<i class="fas fa-wallet text-emerald-500"></i> Conta'}</td>
-                <td class="p-4"><span class="status-pill ${stClass}">${t.status==='paid'?'Pago':'Pendente'}</span></td>
-                <td class="p-4 text-right font-black text-lg ${isInc?'text-emerald-600':'text-rose-600'}">${isInc?'+':'-'} ${this.fmt(t.amount)}</td>
-                <td class="p-4 text-center flex justify-center gap-2">
-                    <button onclick="App.toggleStatus(${t.id})" class="text-[#006739] hover:text-[#004d2c] mx-1"><i class="fas fa-check-circle"></i></button>
-                    <button onclick="Modal.open('transaction', ${t.id})" class="text-amber-500 hover:text-amber-700 mx-1"><i class="fas fa-edit"></i></button>
-                    <button onclick="App.deleteTransaction(${t.id})" class="text-rose-400 hover:text-rose-600 mx-1"><i class="fas fa-trash"></i></button>
-                </td></tr>`;
-        };
-
-        if (groupBy === 'none') {
-            tbody.innerHTML = sorted.map(t => createRow(t)).join('');
-        } else {
-            let groups = {};
-            sorted.forEach(t => {
-                let key, label;
-                if (groupBy === 'dia') {
-                    key = t.effectiveDate.toISOString().split('T')[0];
-                    label = t.effectiveDate.toLocaleDateString('pt-BR');
-                } else if (groupBy === 'semana') {
-                    const firstDay = new Date(t.effectiveDate.getFullYear(), t.effectiveDate.getMonth(), 1).getDay();
-                    const weekNo = Math.ceil((t.effectiveDate.getDate() + firstDay) / 7);
-                    key = `${t.effectiveDate.getFullYear()}-${t.effectiveDate.getMonth()}-w${weekNo}`;
-                    label = `Semana ${weekNo}`;
-                }
-                
-                if (!groups[key]) groups[key] = { label, items: [], income: 0, expense: 0, sortKey: t.effectiveDate.getTime() };
-                groups[key].items.push(t);
-                if (t.type === 'income') groups[key].income += t.amount;
-                else groups[key].expense += t.amount;
-            });
-            
-            const keys = Object.keys(groups).sort((a,b) => groups[a].sortKey - groups[b].sortKey);
-
-            // Calcular saldo inicial (tudo que aconteceu antes do primeiro período)
-            let saldoAcumulado = 0;
-            if (keys.length > 0) {
-                const firstDate = new Date(groups[keys[0]].sortKey);
-                this.processedTransactions.forEach(t => {
-                    if (t.effectiveDate < firstDate) {
-                        if (t.type === 'income') saldoAcumulado += t.amount;
-                        else saldoAcumulado -= t.amount;
-                    }
-                });
-            }
-
-            let html = '';
-            keys.forEach(key => {
-                const g = groups[key];
-                const movimento = g.income - g.expense;
-                saldoAcumulado += movimento;
-                
-                html += `<tr class="group-header"><td colspan="7" class="p-4 font-black text-sm uppercase tracking-wider"><i class="fas fa-calendar-alt mr-2"></i>${g.label}</td></tr>`;
-                html += g.items.map(t => createRow(t)).join('');
-                html += `<tr class="group-footer"><td colspan="5" class="p-4 text-right font-bold text-sm text-slate-700">Receitas: <span class="text-emerald-600 font-black text-base">${this.fmt(g.income)}</span> <span class="mx-2">|</span> Despesas: <span class="text-rose-600 font-black text-base">${this.fmt(g.expense)}</span></td><td colspan="2" class="p-4 font-black text-right text-lg ${saldoAcumulado>=0?'text-emerald-600':'text-rose-600'}"><i class="fas fa-calculator mr-2"></i>Saldo: ${this.fmt(saldoAcumulado)}</td></tr>`;
-            });
-            tbody.innerHTML = html;
-        }
-    },
 
     renderAgenda(data) {
         const el = document.getElementById('dashboard-agenda');
