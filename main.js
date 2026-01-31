@@ -264,18 +264,17 @@ function createWindow () {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js') // Boa prática, mesmo se não usar agora
+      preload: path.join(__dirname, 'preload.js')
     }
-    // icon: path.join(__dirname, 'assets/icon.png') // Descomente se tiver um ícone
-  })
+    // icon: path.join(__dirname, 'assets/icon.png')
+  });
 
-  win.loadFile('index.html')
-  
-  // Abre o Inspecionar Elemento (DevTools)
-  win.webContents.openDevTools()
+  win.maximize(); // Sempre iniciar maximizado
+  win.loadFile('index.html');
 
-  // Remove o menu padrão (Arquivo, Editar, etc) para parecer mais nativo
-  win.setMenuBarVisibility(false)
+  // win.webContents.openDevTools(); // Descomente se quiser DevTools sempre aberto
+
+  win.setMenuBarVisibility(false);
 }
 
 app.whenReady().then(() => {

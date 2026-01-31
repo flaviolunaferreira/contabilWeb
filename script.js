@@ -439,7 +439,13 @@ const App = {
         
         this.render();
     },
-    changeDate(months) { this.currentDate.setMonth(this.currentDate.getMonth() + months); this.render(); },
+    changeDate(months) {
+        this.currentDate.setMonth(this.currentDate.getMonth() + months);
+        this.render();
+        if (this.currentView === 'cadastros' && window.CadastrosView && typeof window.CadastrosView.forceRerender === 'function') {
+            window.CadastrosView.forceRerender(Store, this);
+        }
+    },
     
     async addCategoryFromConfig() {
         const name = document.getElementById('cat-manage-name').value;
@@ -787,6 +793,13 @@ const App = {
 
     render() {
         this.processTransactions();
+        // Atualiza o nome do mês/ano no topo
+        const headerDate = document.getElementById('header-date');
+        if (headerDate) {
+            const m = this.currentDate.toLocaleString('pt-BR', { month: 'long' });
+            const y = this.currentDate.getFullYear();
+            headerDate.innerText = `${m.charAt(0).toUpperCase() + m.slice(1)} de ${y}`;
+        }
         const view = this.currentView;
         const viewMap = {
             dashboard: 'DashboardView',

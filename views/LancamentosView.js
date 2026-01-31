@@ -1,10 +1,14 @@
 // View Lançamentos
 export default class LancamentosView {
   static render(container, {store, app}) {
-    // Filtra transações do mês atual
+    // Filtra transações do mês atual e categoria
     const m = app.currentDate.getMonth(), y = app.currentDate.getFullYear();
-    let monthTrans = app.processedTransactions.filter(t => t.effectiveDate.getMonth() === m && t.effectiveDate.getFullYear() === y);
-
+    const categoryFilter = document.getElementById('category-filter')?.value || '';
+    let monthTrans = app.processedTransactions.filter(t =>
+      t.effectiveDate.getMonth() === m &&
+      t.effectiveDate.getFullYear() === y &&
+      (!categoryFilter || t.category === categoryFilter)
+    );
     // Renderiza lista de lançamentos
     LancamentosView.renderList(monthTrans, app);
   }
