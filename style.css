@@ -1,3 +1,34 @@
+/* UX Financeiro: Real vs Projetado */
+.trans-realizada {
+    opacity: 1;
+    font-weight: bold;
+}
+.trans-pendente {
+    opacity: 0.7;
+    border-style: dashed !important;
+    border-width: 2px !important;
+    border-color: #60a5fa !important;
+    position: relative;
+}
+.trans-pendente .icon-clock {
+    color: #fbbf24;
+    margin-right: 4px;
+    font-size: 1em;
+    vertical-align: middle;
+}
+.saldo-projetado {
+    color: #38bdf8 !important;
+    font-weight: bold;
+    background: #e0f2fe !important;
+    border-radius: 8px;
+    padding: 2px 8px;
+}
+.saldo-real-positivo {
+    color: #22c55e !important;
+}
+.saldo-real-negativo {
+    color: #ef4444 !important;
+}
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
         
 :root { --primary: #006739; --bg-main: #f8fafc; }

@@ -61,6 +61,10 @@ function renderCategorias(content, store, app) {
       </select>
       <input id="cat-manage-color" class="p-2 border rounded w-24" type="color" value="#3b82f6" title="Cor">
       <input id="cat-manage-budget" class="p-2 border rounded w-24" type="number" placeholder="Teto (opcional)">
+      <label class="flex items-center gap-2 text-xs font-bold text-slate-600">
+        <input id="cat-manage-essential" type="checkbox" class="accent-emerald-600" checked>
+        Categoria Essencial?
+      </label>
       <button type="submit" class="bg-emerald-600 text-white px-4 py-2 rounded">Adicionar</button>
     </form>
     <div id="config-cat-list" class="space-y-2"></div>

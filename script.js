@@ -1,3 +1,28 @@
+// Expor App e Store globalmente para onclicks funcionar
+// Inicialização Automática
+window.onload = () => {
+    App.init();
+
+    // Configuração dos Botões de Inclusão (Formulários)
+    setupInclusionButton(
+        '.glass-card.p-8.border-emerald-100',
+        '.glass-card.p-8.border-emerald-100 button',
+        ['rec-desc', 'rec-amount', 'rec-day', 'rec-category']
+    );
+    setupInclusionButton(
+        '.glass-card.p-8.border-indigo-100',
+        '.glass-card.p-8.border-indigo-100 button',
+        ['cat-manage-name', 'cat-manage-type', 'cat-manage-budget', 'cat-manage-color']
+    );
+    setupInclusionButton(
+        '#modal-transaction',
+        '#btn-save-transaction',
+        ['t-desc', 't-amount', 't-date', 't-category']
+    );
+};
+
+// --- LINHAS OBRIGATÓRIAS NO FINAL DO ARQUIVO ---
+// (as linhas de exposição global foram movidas para o final do arquivo)
 // --- HELPERS E CALC ---
 function addMonthsPreservingDay(startDate, monthsToAdd) {
     const targetDate = new Date(startDate);
@@ -60,43 +85,48 @@ const Store = {
     async checkRecurringGenerator() {
         if(!this.recurrences || !this.recurrences.length) return;
         const now = new Date();
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
-        let newTransactions = [];
+        let updatedRecurrences = [];
         for(const rule of this.recurrences) {
-            const exists = this.transactions.some(t => {
-                if(t.recurrence_id !== rule.id) return false;
-                const parts = t.date.split('-');
-                return parseInt(parts[1]) - 1 === currentMonth && parseInt(parts[0]) === currentYear;
-            });
-            if(!exists) {
-                let day = rule.day;
-                const maxDimensions = new Date(currentYear, currentMonth+1, 0).getDate();
-                day = Math.min(day, maxDimensions);
-                const dateStr = `${currentYear}-${String(currentMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-                newTransactions.push({
-                    id: Math.floor(Date.now() + Math.random() * 1000),
-                    desc: rule.desc,
-                    amount: rule.amount,
-                    date: dateStr,
-                    method: 'debit',
-                    status: 'pending',
-                    type: 'expense',
-                    cardId: null,
-                    use5thDay: false,
-                    category: rule.category,
-                    checked: false,
-                    recurrence_id: rule.id
-                });
+            let lastGen = rule.last_generation_date ? new Date(rule.last_generation_date) : null;
+            let startDate = lastGen ? new Date(lastGen) : new Date(now.getFullYear(), now.getMonth(), 1);
+            if (!lastGen) startDate.setMonth(startDate.getMonth() - 1); // Garante pelo menos o mês anterior
+            startDate.setDate(1);
+            let current = new Date(startDate);
+            current.setHours(0,0,0,0);
+            const end = new Date(now.getFullYear(), now.getMonth(), 1);
+            end.setHours(0,0,0,0);
+            let generated = false;
+            while(current <= end) {
+                const year = current.getFullYear();
+                const month = current.getMonth();
+                let day = Math.min(rule.day, new Date(year, month+1, 0).getDate());
+                const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+                const exists = this.transactions.some(t => t.recurrence_id === rule.id && t.date === dateStr);
+                if(!exists) {
+                    await window.DB.saveTransaction({
+                        id: Math.floor(Date.now() + Math.random() * 1000),
+                        desc: rule.desc,
+                        amount: rule.amount,
+                        date: dateStr,
+                        method: 'debit',
+                        status: 'pending',
+                        type: 'expense',
+                        cardId: null,
+                        use5thDay: false,
+                        category: rule.category,
+                        checked: false,
+                        recurrence_id: rule.id
+                    });
+                    generated = true;
+                }
+                current.setMonth(current.getMonth() + 1);
+            }
+            if (generated) {
+                // Atualiza last_generation_date para o mês atual
+                await window.DB.saveRecurring({ ...rule, last_generation_date: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01` });
             }
         }
-        if(newTransactions.length > 0) {
-            console.log("Gerando recorrências:", newTransactions);
-            for(const t of newTransactions) {
-                await window.DB.saveTransaction(t);
-            }
-            this.transactions = await window.DB.getAllTransactions();
-        }
+        this.transactions = await window.DB.getAllTransactions();
     },
     async saveRecurring(r) {
         await window.DB.saveRecurring(r);
@@ -112,6 +142,11 @@ const Store = {
         return this.categories.find(c => c.name === name) || {name: name, type: 'variable', color: '#94a3b8', icon: 'fa-tag'};
     },
     async saveTransaction(t) {
+        // Parcelamento: se for criação de múltiplas parcelas, gere um UUID para installment_group_id
+        if (t.installment_group_id === undefined && t.repeatCount && t.repeatCount > 1) {
+            const uuid = 'IG-' + Date.now() + '-' + Math.floor(Math.random()*10000);
+            t.installment_group_id = uuid;
+        }
         await window.DB.saveTransaction(t);
         await this.init();
     },
@@ -210,7 +245,18 @@ const Modal = {
                 document.getElementById('t-id').value = "";
                 document.getElementById('t-desc').value = "";
                 document.getElementById('t-amount').value = "";
-                document.getElementById('t-date').valueAsDate = new Date();
+                // --- CORREÇÃO DE ESTADO ---
+                const btnSave = document.getElementById('btn-save-transaction');
+                if(btnSave) {
+                    btnSave.disabled = false;
+                    btnSave.innerText = 'Salvar'; // Garante texto correto
+                }
+                // Data local YYYY-MM-DD
+                const today = new Date();
+                const year = today.getFullYear();
+                const month = String(today.getMonth() + 1).padStart(2, '0');
+                const day = String(today.getDate()).padStart(2, '0');
+                document.getElementById('t-date').value = `${year}-${month}-${day}`;
                 document.getElementById('t-repeat').value = "1";
                 document.getElementById('t-dia-util').checked = false;
                 document.getElementById('t-category').value = "";
@@ -575,11 +621,19 @@ const App = {
                 alert("Transação atualizada com sucesso!");
             } else {
                 // Nova(s)
-                let startDate = new Date(dateVal + 'T00:00:00');
+                // Cria a data mantendo o dia exato informado no input (Local Time)
+                const [y, m, d] = dateVal.split('-').map(Number);
+                let startDate = new Date(y, m - 1, d);
+
                 const updates = [];
                 for (let i = 0; i < repeatCount; i++) {
                     let nextDate = addMonthsPreservingDay(startDate, i);
-                    const isoDate = nextDate.toISOString().split('T')[0];
+                    // Formatação manual YYYY-MM-DD para garantir hora local
+                    const ny = nextDate.getFullYear();
+                    const nm = String(nextDate.getMonth() + 1).padStart(2, '0');
+                    const nd = String(nextDate.getDate()).padStart(2, '0');
+                    const isoDate = `${ny}-${nm}-${nd}`;
+
                     let finalDesc = desc;
                     if (repeatCount > 1) finalDesc = `${desc} (${i + 1}/${repeatCount})`;
                     
@@ -821,120 +875,190 @@ const App = {
     },
     // Métodos migrados para dentro do objeto App
     renderDashboardSummary(data) {
-        // ...código original do método...
-        const grouping = document.getElementById('agrupamentoPeriodo')?.value || 'descricao';
+        const grouping = document.getElementById('agrupamentoPeriodo')?.value || 'dia';
         const container = document.getElementById('dashboard-summary-table');
         if (!container) return;
-        this.updateSafe('tituloResumo', 
-            grouping === 'dia' ? 'Demonstrativo por Dia' : 
-            grouping === 'semana' ? 'Demonstrativo por Semana' : 
-            grouping === 'mes' ? 'Demonstrativo por Mês' : 'Resumo por Descrição'
-        );
-        this.updateSafe('headerPeriodo', grouping === 'descricao' ? 'Descrição' : 'Período');
+
+        // 1. Títulos e Headers
+        const titles = {
+            'dia': 'Extrato de Caixa (Saldo Acumulado)',
+            'semana': 'Evolução Semanal (Acumulado)',
+            'mes': 'Histórico Mensal',
+            'descricao': 'Resumo por Categoria/Descrição'
+        };
+        this.updateSafe('tituloResumo', titles[grouping] || 'Demonstrativo');
+        
+        // Ajusta header da coluna de saldo
+        const headerSaldo = document.querySelector('#dashboard-summary-table')?.parentElement?.querySelector('thead th:nth-child(5)');
+        if(headerSaldo) headerSaldo.innerText = (grouping === 'descricao') ? 'Resultado' : 'Saldo Acumulado';
+
+        // 2. Calcular SALDO ANTERIOR (O "Caixa Inicial" do Extrato)
+        // Soma tudo que foi PAGO antes do dia 01 deste mês visualizado
+        let runningBalance = 0;
+        const isChronological = ['dia', 'semana', 'mes'].includes(grouping);
+
+        if (isChronological) {
+            const m = this.currentDate.getMonth();
+            const y = this.currentDate.getFullYear();
+            const startOfView = new Date(y, m, 1); // Dia 01 do mês atual
+            
+            // Filtra histórico completo (processedTransactions)
+            runningBalance = this.processedTransactions
+                .filter(t => t.effectiveDate < startOfView && t.status === 'paid')
+                .reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
+        }
+
+        // 3. Agrupamento dos dados do Mês Atual
         let groups = {};
         data.forEach(t => {
-            let key, sortKey;
+            let key, sortKey, label;
+            
             if (grouping === 'dia') {
                 key = t.effectiveDate.getDate();
                 sortKey = key;
+                label = `Dia ${String(key).padStart(2, '0')}`;
             } else if (grouping === 'semana') {
+                // Cálculo de semana simples
                 const firstDay = new Date(t.effectiveDate.getFullYear(), t.effectiveDate.getMonth(), 1).getDay();
                 const weekNo = Math.ceil((t.effectiveDate.getDate() + firstDay) / 7);
                 key = `Semana ${weekNo}`;
                 sortKey = weekNo;
+                label = key;
             } else if (grouping === 'mes') {
-                key = t.effectiveDate.toLocaleString('pt-BR', { month: 'long' });
-                sortKey = t.effectiveDate.getMonth();
-            } else {
-                key = t.desc;
+                key = t.effectiveDate.getMonth();
                 sortKey = key;
+                label = t.effectiveDate.toLocaleString('pt-BR', { month: 'long' });
+            } else {
+                key = t.desc; 
+                sortKey = key;
+                label = key;
             }
-            if (!groups[key]) groups[key] = { label: grouping==='dia' ? `Dia ${key}` : key, count: 0, income: 0, expense: 0, balance: 0, paid: 0, pending: 0, sortInfo: sortKey };
+
+            if (!groups[key]) groups[key] = { 
+                label, count: 0, income: 0, expense: 0, net: 0, 
+                paid: 0, pending: 0, sortInfo: sortKey 
+            };
+            
             groups[key].count++;
             const amt = t.amount;
+            
             if (t.type === 'income') {
                 groups[key].income += amt;
-                groups[key].balance += amt;
+                groups[key].net += amt;
             } else {
                 groups[key].expense += amt;
-                groups[key].balance -= amt;
+                groups[key].net -= amt;
             }
-            if (t.status === 'paid') groups[key].paid += amt; else groups[key].pending += amt;
+            
+            if (t.status === 'paid') groups[key].paid += amt;
+            else groups[key].pending += amt;
         });
+
+        // 4. Ordenação (Importante para o Extrato ficar na ordem certa)
         let sortedKeys = Object.keys(groups).sort((a,b) => {
             if(grouping === 'descricao') return a.localeCompare(b);
             return groups[a].sortInfo - groups[b].sortInfo;
         });
+
+        // 5. Renderização
         container.innerHTML = sortedKeys.map(k => {
             const g = groups[k];
+            
+            let displayValue = 0;
+            let rowClass = '';
+
+            if (isChronological) {
+                // LÓGICA DE EXTRATO: Saldo Anterior + Resultado do Dia
+                runningBalance += g.net; 
+                displayValue = runningBalance;
+                
+                // Se o saldo acumulado estiver negativo, pinta de vermelho (mesmo que o dia tenha sido positivo)
+                rowClass = displayValue >= 0 ? 'text-[#006739]' : 'text-rose-600';
+            } else {
+                // Se for por Descrição, mostra só o resultado isolado
+                displayValue = g.net;
+                rowClass = displayValue >= 0 ? 'text-emerald-600' : 'text-rose-600';
+            }
+
             return `<tr>
-                <td class="p-4 font-black text-slate-900">${g.label}</td>
-                <td class="p-4 text-center font-black text-slate-600 text-base">${g.count}</td>
-                <td class="p-4 text-right font-black text-emerald-600 text-base">${this.fmt(g.income)}</td>
-                <td class="p-4 text-right font-black text-rose-600 text-base">${this.fmt(g.expense)}</td>
-                <td class="p-4 text-right font-black text-lg ${g.balance >= 0 ? 'text-[#006739]' : 'text-rose-600'}">${this.fmt(g.balance)}</td>
-                    <td class="p-4 text-right text-xs font-bold">
-                        <div class="flex flex-col text-[11px] gap-1">
-                            <div class="flex justify-between w-full gap-2 items-center"><span class="text-slate-600">Pg:</span> <span class="text-emerald-600 font-black text-sm">${this.fmt(g.paid)}</span></div>
-                            <div class="flex justify-between w-full gap-2 items-center"><span class="text-slate-600">Ab:</span> <span class="text-amber-600 font-black text-sm">${this.fmt(g.pending)}</span></div>
-                        </div>
-                    </td>
+                <td class="p-4 font-black text-slate-900 border-b border-slate-100">${g.label}</td>
+                <td class="p-4 text-center font-bold text-slate-500 text-sm border-b border-slate-100">${g.count}</td>
+                <td class="p-4 text-right font-bold text-emerald-600 text-sm border-b border-slate-100">${this.fmt(g.income)}</td>
+                <td class="p-4 text-right font-bold text-rose-600 text-sm border-b border-slate-100">${this.fmt(g.expense)}</td>
+                <td class="p-4 text-right font-black text-lg ${rowClass} border-b border-slate-100 bg-slate-50/50">${this.fmt(displayValue)}</td>
+                <td class="p-4 text-right text-xs font-bold border-b border-slate-100">
+                     <div class="flex flex-col text-[10px] gap-1 opacity-80">
+                        <div class="flex justify-between w-full gap-2 items-center"><span class="text-slate-500">Pago:</span> <span class="text-emerald-600">${this.fmt(g.paid)}</span></div>
+                        <div class="flex justify-between w-full gap-2 items-center"><span class="text-slate-500">Pend:</span> <span class="text-amber-600">${this.fmt(g.pending)}</span></div>
+                     </div>
+                </td>
             </tr>`;
         }).join('');
     },
     renderBudgetProgress(monthTrans) {
-        // ...código original do método...
         const container = document.getElementById('budget-progress-container');
         if(!container) return;
-        const expensesByCat = {};
-        monthTrans.filter(t => t.type === 'expense').forEach(t => {
-            expensesByCat[t.category] = (expensesByCat[t.category] || 0) + t.amount;
+        // Mapeia gastos por categoria (realizado + pendente)
+        const catPerf = Store.categories.filter(c => c.budget_limit > 0).map(c => {
+            const gastos = monthTrans.filter(t => t.type === 'expense' && t.category === c.name).reduce((a, t) => a + t.amount, 0);
+            return {
+                name: c.name,
+                color: c.color,
+                icon: c.icon || 'fa-tag',
+                budget: c.budget_limit,
+                gasto: gastos,
+                desvio: gastos - c.budget_limit
+            };
         });
-        let html = '';
-        let hasBudgets = false;
-        Store.categories.forEach(c => {
-            if(c.budget_limit > 0) {
-                hasBudgets = true;
-                const spent = expensesByCat[c.name] || 0;
-                const pct = Math.min(100, (spent / c.budget_limit) * 100);
-                const isOver = spent > c.budget_limit;
-                let statusColor = 'bg-emerald-500';
-                let textColor = 'text-emerald-600';
-                if(isOver) {
-                    statusColor = 'bg-rose-500';
-                    textColor = 'text-rose-600';
-                } else if(pct >= 80) {
-                    statusColor = 'bg-amber-400';
-                    textColor = 'text-amber-600';
-                }
-                html += `
-                <div class="bg-slate-50 rounded-xl p-4 border border-slate-100 hover:shadow-md transition">
-                    <div class="flex justify-between items-center mb-2">
-                        <div class="flex items-center gap-2">
-                            <div class="w-6 h-6 rounded flex items-center justify-center text-white text-xs" style="background-color: ${c.color}"><i class="fas ${c.icon || 'fa-tag'}"></i></div>
-                            <span class="font-bold text-slate-700 text-sm">${c.name}</span>
-                        </div>
-                        <span class="text-xs font-bold ${textColor}">${Math.round((spent / c.budget_limit) * 100)}%</span>
-                    </div>
-                    <div class="h-2 w-full bg-slate-200 rounded-full overflow-hidden mb-2">
-                        <div class="h-full ${statusColor} transition-all duration-500" style="width: ${pct}%"></div>
-                    </div>
-                    <div class="flex justify-between text-[10px] font-bold text-slate-400 uppercase">
-                        <span>${this.fmt(spent)}</span>
-                        <span>Meta: ${this.fmt(c.budget_limit)}</span>
-                    </div>
-                </div>`;
-            }
-        });
-        if(!hasBudgets) {
+        if(catPerf.length === 0) {
             container.innerHTML = `<div class="col-span-1 md:col-span-3 flex flex-col items-center justify-center text-slate-400 py-6 border-2 border-dashed border-slate-200 rounded-xl">
                 <i class="fas fa-bullseye text-3xl mb-2 opacity-30"></i>
                 <p class="text-sm font-bold opacity-60">Nenhum teto de gastos definido</p>
                 <p class="text-xs italic opacity-50 mt-1 cursor-pointer hover:text-indigo-500 transition" onclick="App.navigate('config')">Vá em Ajustes para definir metas por categoria</p>
             </div>`;
-        } else {
-            container.innerHTML = html;
+            return;
         }
+        // Ordena por maior estouro (desvio negativo) primeiro
+        catPerf.sort((a, b) => a.desvio < b.desvio ? 1 : -1);
+        let html = `<div class="overflow-x-auto"><table class="min-w-full text-xs text-left">
+            <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                    <th class="p-2">Categoria</th>
+                    <th class="p-2">Meta (Budget)</th>
+                    <th class="p-2">Realizado + Pendente</th>
+                    <th class="p-2">Desvio (R$)</th>
+                    <th class="p-2">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+        `;
+        catPerf.forEach(cat => {
+            let status = '';
+            let statusClass = '';
+            const pct = cat.gasto / cat.budget;
+            if (cat.gasto < 0.8 * cat.budget) {
+                status = 'OK';
+                statusClass = 'bg-emerald-100 text-emerald-700';
+            } else if (cat.gasto <= cat.budget) {
+                status = 'Atenção';
+                statusClass = 'bg-amber-100 text-amber-700';
+            } else {
+                status = 'Estourado';
+                statusClass = 'bg-rose-100 text-rose-700';
+            }
+            html += `<tr class="border-b border-slate-100">
+                <td class="p-2 flex items-center gap-2"><span class="w-5 h-5 rounded flex items-center justify-center text-white text-xs" style="background-color: ${cat.color}"><i class="fas ${cat.icon}"></i></span> <span>${cat.name}</span></td>
+                <td class="p-2">${this.fmt(cat.budget)}</td>
+                <td class="p-2">${this.fmt(cat.gasto)}</td>
+                <td class="p-2 ${cat.desvio > 0 ? 'text-rose-600 font-bold' : ''}">${cat.desvio > 0 ? '-' : ''}${this.fmt(Math.abs(cat.desvio))}</td>
+                <td class="p-2"><span class="px-2 py-1 rounded ${statusClass}">${status}</span>
+                ${cat.desvio > 0 ? `<button class="ml-2 text-xs underline text-indigo-600 hover:text-indigo-900" onclick="App.filterByCategory('${cat.name}')">Ver Detalhes</button>` : ''}
+                </td>
+            </tr>`;
+        });
+        html += `</tbody></table></div>`;
+
+        container.innerHTML = html;
     },
 
 
@@ -1264,263 +1388,16 @@ const App = {
         this.renderCategoryConfigList();
     },
 
-    renderAnalise(monthTrans) {
-        const container = document.getElementById('analise-container');
-        if (!container) return;
 
-        // --- 1. DADOS BASE ---
-        const hoje = new Date();
-        hoje.setHours(0, 0, 0, 0);
-
-        // Lógica de Investimento baseada no TIPO da Categoria
-        const isInvestment = (t) => {
-           if(!t.category) return false;
-           // Busca o objeto categoria completo
-           const catObj = Store.getCategory(t.category);
-           if (!catObj) return false;
-           
-           // Se for do tipo investimento ou patrimonio/asset, retorna true
-           return catObj.type === 'investment' || catObj.type === 'asset';
-        };
-
-        // Renda e Despesa do Mês (para base de cálculo)
-        const incomes = monthTrans.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
-        
-        // Separa Despesas de Investimentos/Patrimônio
-        const operationalExpenses = monthTrans.filter(t => t.type === 'expense' && !isInvestment(t)).reduce((a, b) => a + b.amount, 0);
-        const investments = monthTrans.filter(t => t.type === 'expense' && isInvestment(t)).reduce((a, b) => a + b.amount, 0);
-
-        // Agora a margem livre ignora aportes em patrimônio
-        const margemLivre = incomes - operationalExpenses;
-
-        // Identificar dívidas parceladas FUTURAS para antecipação
-        // Procura padrões como "Nome (1/12)" nas pendentes GERAIS do banco de dados, não só do mês
-        const futureInstallments = {};
-        this.processedTransactions.forEach(t => {
-            if (t.type === 'expense' && t.status === 'pending' && t.effectiveDate > hoje) {
-                const match = t.desc.match(/(.*)\s\((\d+)\/(\d+)\)/);
-                if (match) {
-                    const name = match[1].trim();
-                    // const currentParcel = parseInt(match[2]);
-                    // const totalParcel = parseInt(match[3]);
-                    
-                    if (!futureInstallments[name]) {
-                        futureInstallments[name] = { 
-                            totalAmount: 0, 
-                            count: 0, 
-                            sampleAmount: t.amount, 
-                            name: name,
-                            rate: t.interest_rate // Pega a taxa salva (se houver)
-                        };
-                    }
-                    futureInstallments[name].totalAmount += t.amount;
-                    futureInstallments[name].count++;
-                    // Se algum item do grupo tem taxa, assume pro grupo
-                    if (t.interest_rate && !futureInstallments[name].rate) futureInstallments[name].rate = t.interest_rate;
-                }
-            }
-        });
-
-        // --- 2. HTML STRUCTURE ---
-        let html = `
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 text-left animate-fade-in-up">
-                
-                <!-- COLUNA 1: GESTÃO & ANTECIPAÇÃO -->
-                <div class="space-y-6">
-                    <h3 class="text-2xl font-black text-slate-800 flex items-center gap-2">
-                        <i class="fas fa-rocket text-indigo-600"></i> Acelerador de Riqueza
-                    </h3>
-
-                    <!-- SIMULADOR DE ANTECIPAÇÃO -->
-                    <div class="glass-card p-6 relative overflow-visible group">
-                        <div class="absolute -top-4 -right-4 bg-indigo-100 p-2 rounded-full opacity-50">
-                            <i class="fas fa-chart-line text-4xl text-indigo-300"></i>
-                        </div>
-                        <h4 class="font-bold text-slate-800 mb-2">Otimização de Dívidas</h4>
-                        <p class="text-xs text-slate-500 mb-4">Descubra se vale a pena antecipar. Cadastre a taxa real para precisão máxima.</p>
-                        
-                        ${Object.keys(futureInstallments).length === 0 
-                            ? `<p class="text-sm text-slate-500 italic p-4 bg-slate-50 rounded-lg">Você não possui parcelamentos futuros detectados para antecipar.</p>` 
-                            : `<div class="space-y-3 max-h-80 overflow-y-auto pr-2 custom-scrollbar">
-                                ${Object.keys(futureInstallments).map(key => {
-                                    const item = futureInstallments[key];
-                                    
-                                    // Taxa de Comparação
-                                    let discountRate = 0.008; 
-                                    let isCalibrated = false;
-
-                                    if(item.rate) {
-                                        discountRate = item.rate / 100;
-                                        isCalibrated = true;
-                                    }
-
-                                    const avgMonths = item.count / 2; 
-                                    const presentValue = item.totalAmount / Math.pow(1 + discountRate, avgMonths);
-                                    let discount = item.totalAmount - presentValue;
-
-                                    // PROTEÇÃO: Escapar aspas simples no nome para não quebrar o onclick
-                                    const safeName = item.name.replace(/'/g, "\\'");
-                                    
-                                    return `
-                                    <div class="p-4 bg-white border ${isCalibrated ? 'border-indigo-200' : 'border-slate-100'} rounded-xl hover:shadow-md transition relative">
-                                        <div class="flex justify-between items-start mb-2">
-                                            <div>
-                                                <p class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                                    ${item.name}
-                                                    ${isCalibrated ? '<span class="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded font-bold">CALIBRADO</span>' : ''}
-                                                </p>
-                                                <p class="text-[10px] text-slate-500 font-bold uppercase">${item.count} parcelas • Total ${this.fmt(item.totalAmount)}</p>
-                                            </div>
-                                            <div class="text-right">
-                                                ${isCalibrated 
-                                                    ? `<p class="text-[10px] text-slate-400">Juros de <b class="text-rose-500">${item.rate}% a.m.</b></p>`
-                                                    : `<button onclick="App.calibrateInterest('${safeName}', ${item.totalAmount}, ${item.count})" class="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-1 rounded hover:bg-amber-200 transition">
-                                                         <i class="fas fa-calculator"></i> Calcular Juros
-                                                       </button>`
-                                                }
-                                            </div>
-                                        </div>
-
-                                        
-                                        ${isCalibrated ? `
-                                            <div class="mt-2 pt-2 border-t border-indigo-50 flex justify-between items-center bg-indigo-50/30 p-2 rounded-lg">
-                                                <span class="text-xs text-indigo-800 font-bold">Economia se quitar hoje:</span>
-                                                <span class="text-base font-black text-emerald-600">+ ${this.fmt(discount)}</span>
-                                            </div>
-                                            <p class="text-[9px] text-slate-400 mt-1 text-center">
-                                                ${item.rate > 0.9 
-                                                  ? `<i class="fas fa-check-circle text-emerald-500"></i> Antecipar vale a pena! (Juros ${item.rate}% > CDI 0.9%)` 
-                                                  : `<i class="fas fa-times-circle text-amber-500"></i> Não antecipe. Invista o dinheiro (CDI 0.9% > Juros ${item.rate}%)`}
-                                            </p>
-                                        ` : `
-                                            <p class="text-[10px] text-slate-400 mt-2 italic border-t border-slate-50 pt-2 text-center">
-                                                Para saber se vale a pena antecipar, clique em "Calcular Juros" acima.
-                                            </p>
-                                        `}
-                                    </div>`;
-                                }).join('')}
-                               </div>`
-                        }
-                    </div>
-
-                    <!-- PROJEÇÃO DE FLUXO LIVRE -->
-                    <div class="glass-card p-6 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-none">
-                        <div class="flex justify-between items-center mb-4">
-                            <h4 class="font-bold text-lg">Potencial de Investimento</h4>
-                            <div class="bg-white/10 px-3 py-1 rounded-full text-xs font-bold">Mensal</div>
-                        </div>
-                        
-                        <div class="grid grid-cols-2 gap-4 mb-4">
-                            <div>
-                                <p class="text-slate-400 text-xs uppercase font-bold">Fluxo Operacional</p>
-                                <p class="text-xl font-bold ${margemLivre > 0 ? 'text-emerald-400' : 'text-rose-400'}">
-                                    ${this.fmt(margemLivre)}
-                                </p>
-                            </div>
-                            <div class="text-right">
-                                <p class="text-slate-400 text-xs uppercase font-bold">Patrimônio (+)</p>
-                                <p class="text-xl font-bold text-amber-300">
-                                    ${this.fmt(investments)}
-                                </p>
-                            </div>
-                        </div>
-                        <div class="text-right mb-4">
-                            <p class="text-slate-400 text-xs uppercase font-bold">Projeção de Fluxo Anual</p>
-                            <p class="text-xl font-bold text-indigo-300">
-                                ${this.fmt(margemLivre * 12)}
-                            </p>
-                        </div>
-                        <p class="text-xs text-slate-400 leading-relaxed border-t border-white/10 pt-3">
-                            <i class="fas fa-info-circle mr-1"></i> "Fluxo Operacional" é o dinheiro que sobra após pagar custos de vida (sem contar investimentos/casa/carro). <br/>
-                            <i class="fas fa-chart-pie mr-1"></i> Se mantiver esse padrão, em 5 anos você terá gerado <b class="text-white">${this.fmt((margemLivre * 12 * 5) * 1.3)}</b> de caixa livre (além dos ativos já comprados).
-                        </p>
-                    </div>
-                </div>
-
-                <!-- COLUNA 2: SIMULADORES E METAS -->
-                <div class="space-y-6">
-                    <h3 class="text-2xl font-black text-slate-800 flex items-center gap-2">
-                        <i class="fas fa-university text-emerald-600"></i> Construção de Patrimônio
-                    </h3>
-
-                    <!-- SIMULADOR DA CAIXINHA -->
-                    <div class="glass-card p-6" id="sim-box-card">
-                        <h4 class="font-bold text-slate-800 mb-2 flex justify-between">
-                            <span>Simulador de "Caixinha"</span>
-                            <i class="fas fa-sliders-h text-slate-400"></i>
-                        </h4>
-                        <p class="text-xs text-slate-500 mb-6">Quanto da sua renda você aceita separar todo mês para dias difíceis?</p>
-
-                        <div class="mb-6">
-                            <div class="flex justify-between text-xs font-bold text-slate-600 mb-2">
-                                <span>Contribuir: <span id="sim-input-val" class="text-emerald-600 text-base">10%</span> da Renda</span>
-                                <span>Renda Info: ${this.fmt(incomes)}</span>
-                            </div>
-                            <input type="range" min="1" max="50" value="10" class="w-full accent-emerald-600 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" 
-                                oninput="App.updateCaixinhaSim(${incomes}, this.value)">
-                        </div>
-
-                        <div class="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
-                            <div class="flex justify-between items-center mb-3">
-                                <span class="text-xs font-bold text-emerald-800 uppercase">Aporte Mensal</span>
-                                <span class="font-black text-emerald-700 text-lg" id="sim-aporte-val">${this.fmt(incomes * 0.1)}</span>
-                            </div>
-                             <div class="space-y-2">
-                                <div class="flex justify-between text-sm text-slate-600">
-                                    <span>Em 6 meses:</span>
-                                    <span class="font-bold text-slate-800" id="sim-result-6m">${this.fmt(incomes * 0.1 * 6)}</span>
-                                </div>
-                                <div class="flex justify-between text-sm text-slate-600">
-                                    <span>Em 1 ano:</span>
-                                    <span class="font-bold text-slate-800" id="sim-result-12m">${this.fmt(incomes * 0.1 * 12)}</span>
-                                </div>
-                                <div class="flex justify-between text-sm text-slate-600 pt-2 border-t border-emerald-200/50">
-                                    <span>Meta (reserva de 3 meses):</span>
-                                    <span class="font-bold text-emerald-700">${this.fmt(operationalExpenses * 3)}</span>
-                                </div>
-                                <p class="text-[10px] text-right text-slate-400 mt-1" id="sim-meta-text">
-                                    Você atingiria sua segurança em <b>${Math.ceil((operationalExpenses * 3) / (incomes * 0.1))} meses</b>.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- ADVICE CARD -->
-                    <div class="p-6 rounded-2xl bg-amber-50 border border-amber-100">
-                        <div class="flex gap-4">
-                            <div class="text-amber-500 text-2xl mt-1"><i class="fas fa-lightbulb"></i></div>
-                            <div>
-                                <h4 class="font-bold text-amber-800 mb-1">Estratégia do Economista</h4>
-                                <p class="text-sm text-amber-900/80 text-justify leading-relaxed">
-                                    ${Object.keys(futureInstallments).length > 0 && margemLivre > 0
-                                        ? "Sua prioridade: <b>Calibre os juros</b> dos seus financiamentos na lista ao lado. Se a taxa de juros for maior que o rendimento do CDB (aprox 0.9% am), use sua sobra de caixa para quitar dívidas. Se for menor, invista!"
-                                        : "O melhor investimento inicial é a sua paz. Comece sua 'caixinha' hoje, mesmo que seja com 1% da renda. O hábito é mais importante que o valor."}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-        `;
-
-        container.classList.remove('text-center');
-        container.innerHTML = html;
-        container.parentElement.classList.remove('hidden'); // view-analise
-    },
-
-    calibrateInterest(name, totalFuture, count) {
-        // Abre o modal personalizado em vez de prompt
-        Modal.close(); // Fecha outros se tiver
+    calibrateInterest(groupId, totalFuture, count) {
+        Modal.close();
         document.getElementById('modal-overlay').classList.remove('hidden');
         document.querySelectorAll('.modal-content').forEach(el => el.classList.add('hidden'));
         document.getElementById('modal-calibrate').classList.remove('hidden');
-
-        // Preenche dados
-        document.getElementById('calib-name').value = name;
+        // Preenche dados usando o ID
+        document.getElementById('calib-group-id').value = groupId;
         document.getElementById('calib-total').value = totalFuture;
         document.getElementById('calib-count').value = count;
-        
         document.getElementById('calib-display-total').innerText = this.fmt(totalFuture);
         document.getElementById('calib-display-count').innerText = `${count}x`;
         document.getElementById('calib-value').value = '';
@@ -1528,50 +1405,35 @@ const App = {
     },
 
     async runCalibration() {
-        const name = document.getElementById('calib-name').value;
+        const groupId = document.getElementById('calib-group-id').value;
         const totalFuture = parseFloat(document.getElementById('calib-total').value);
         const count = parseInt(document.getElementById('calib-count').value);
         const pvStr = document.getElementById('calib-value').value;
 
+        if (!groupId) return alert("Erro: ID do agrupamento não encontrado.");
         if (!pvStr || pvStr <= 0) return alert("Por favor, informe um valor válido para quitação.");
-        
         const pv = parseFloat(pvStr);
         if (pv >= totalFuture) return alert("O valor de quitação antecipada deve ser menor que o total futuro.");
 
-        // Calcular Taxa Implícita (Simplificada)
-        // FV = PV * (1 + i)^n => i = (FV/PV)^(1/n) - 1
-        const avgN = count / 2; // Tempo médio
+        // Cálculo da Taxa
+        const avgN = count / 2;
         const monthlyRate = (Math.pow(totalFuture / pv, 1/avgN) - 1) * 100;
-        
-        // Salva direto, sem confirm window (UI já é explícita)
         const updates = [];
         let countUpdated = 0;
+        // BUSCA POR ID (Robustez Máxima)
         this.processedTransactions.forEach(t => {
-            if (t.status === 'pending' && t.type === 'expense' && t.desc.match(/(.*)\s\((\d+)\/(\d+)\)/)) {
-                const matchName = t.desc.match(/(.*)\s\((\d+)\/(\d+)\)/)[1].trim();
-                if(matchName === name) {
-                    t.interest_rate = parseFloat(monthlyRate.toFixed(2));
-                    updates.push(Store.saveTransaction({
-                        id: t.id,
-                        desc: t.desc,
-                        amount: t.amount,
-                        date: t.date, // string YYYY-MM-DD original
-                        method: t.method,
-                        status: t.status,
-                        type: t.type,
-                        cardId: t.cardId,
-                        use5thDay: t.use5thDay,
-                        category: t.category,
-                        checked: t.checked,
-                        interest_rate: t.interest_rate
-                    }));
-                    countUpdated++;
-                }
+            if (t.status === 'pending' && t.type === 'expense' && t.installment_group_id === groupId) {
+                t.interest_rate = parseFloat(monthlyRate.toFixed(2));
+                updates.push(Store.saveTransaction({
+                    ...t,
+                    interest_rate: t.interest_rate
+                }));
+                countUpdated++;
             }
         });
-        
+        if (countUpdated === 0) return alert("Nenhuma parcela encontrada para este grupo ID.");
         await Promise.all(updates);
-        alert(`Sucesso! Taxa calculada de ${monthlyRate.toFixed(2)}% a.m. aplicada a ${countUpdated} parcelas.`);
+        alert(`Sucesso! Taxa de ${monthlyRate.toFixed(2)}% a.m. aplicada a ${countUpdated} parcelas.`);
         Modal.close();
         this.render();
     },
@@ -1588,61 +1450,77 @@ const App = {
         const container = document.getElementById('conselheiro-container');
         if(!container) return;
 
-        // Gerar conselhos baseados em heurísticas
+        // Nova lógica baseada em média de queima mensal
         const tips = [];
         const hoje = new Date();
         const m = hoje.getMonth(), y = hoje.getFullYear();
-        
-        // Dados globais
-        let totalIncome = 0;
-        let totalExpense = 0;
-        
-        this.processedTransactions.forEach(t => {
-            if(t.type === 'income') totalIncome += t.amount;
-            else totalExpense += t.amount;
-        });
 
-        // Heurística 1: Reserva
-        const balance = totalIncome - totalExpense;
-        if(balance < 1000) {
+        // Últimos 3 meses
+        const last3Months = [];
+        for(let i=0;i<3;i++) {
+            const d = new Date(y, m-i, 1);
+            last3Months.push({
+                year: d.getFullYear(),
+                month: d.getMonth()
+            });
+        }
+        let monthlyBurns = [];
+        let monthlyIncomes = [];
+        last3Months.forEach(({year, month}) => {
+            const monthTrans = this.processedTransactions.filter(t => t.effectiveDate.getFullYear() === year && t.effectiveDate.getMonth() === month);
+            const income = monthTrans.filter(t => t.type === 'income').reduce((a,b)=>a+b.amount,0);
+            const expense = monthTrans.filter(t => t.type === 'expense').reduce((a,b)=>a+b.amount,0);
+            monthlyBurns.push(expense);
+            monthlyIncomes.push(income);
+        });
+        const avgBurn = monthlyBurns.reduce((a,b)=>a+b,0)/monthlyBurns.length || 0;
+        const avgIncome = monthlyIncomes.reduce((a,b)=>a+b,0)/monthlyIncomes.length || 0;
+
+        // Saldo total acumulado
+        const totalIncome = this.processedTransactions.filter(t=>t.type==='income').reduce((a,b)=>a+b.amount,0);
+        const totalExpense = this.processedTransactions.filter(t=>t.type==='expense').reduce((a,b)=>a+b.amount,0);
+        const saldoTotal = totalIncome - totalExpense;
+
+        // Reserva: saldo / média mensal < 3
+        if(avgBurn > 0 && (saldoTotal/avgBurn) < 3) {
             tips.push({
                 icon: 'fa-umbrella',
                 color: 'amber',
                 title: 'Construa sua Reserva',
-                text: 'Seu saldo acumulado histórico parece baixo. Antes de investir ou gastar com lazer, tente juntar pelo menos 3 meses de custo de vida. Isso evita que você caia no Cheque Especial em imprevistos.'
+                text: `Sua reserva cobre apenas ${(saldoTotal/avgBurn).toFixed(1)} meses de despesas médias. O ideal é ter pelo menos 3 meses de segurança.`
             });
-        } else {
-             tips.push({
+        } else if(avgBurn > 0) {
+            tips.push({
                 icon: 'fa-trophy',
                 color: 'emerald',
-                title: 'Saldo Positivo',
-                text: 'Você tem um histórico positivo. Considere colocar esse excedente em um investimento de liquidez diária (CDB 100% CDI) para render juros a seu favor.'
+                title: 'Reserva Sólida',
+                text: `Sua reserva cobre ${(saldoTotal/avgBurn).toFixed(1)} meses de despesas médias. Parabéns!` 
             });
         }
 
-        // Heurística 2: Categorias de "Lazer" ou alto custo
+        // Teto de Gastos: categoria > 30% da renda média
         const catTotals = {};
         this.processedTransactions.filter(t => t.type === 'expense').forEach(t => {
             const cat = t.category || 'Outros';
             if(!catTotals[cat]) catTotals[cat] = 0;
             catTotals[cat] += t.amount;
         });
-        
         const sortedCats = Object.entries(catTotals).sort((a,b) => b[1] - a[1]);
-        if(sortedCats.length > 0) {
+        if(sortedCats.length > 0 && avgIncome > 0) {
             const topCat = sortedCats[0];
-            tips.push({
-                icon: 'fa-search-dollar',
-                color: 'blue',
-                title: `Atenção com ${topCat[0]}`,
-                text: `Sua maior despesa histórica é com <b>${topCat[0]}</b> (${this.fmt(topCat[1])}). Tente reduzir 10% deste valor no próximo mês para ver o impacto no seu saldo livre.`
-            });
+            if(topCat[1] > avgIncome * 0.3) {
+                tips.push({
+                    icon: 'fa-search-dollar',
+                    color: 'blue',
+                    title: `Atenção com ${topCat[0]}`,
+                    text: `A categoria <b>${topCat[0]}</b> consome ${(topCat[1]/avgIncome*100).toFixed(1)}% da sua renda média. Tente limitar a 30%.` 
+                });
+            }
         }
 
         // Heurística 3: Cartão de Crédito
         const creditExpenses = this.processedTransactions.filter(t => t.method === 'credit' && t.type === 'expense').reduce((a,b)=>a+b.amount,0);
         const totalExpenses = this.processedTransactions.filter(t => t.type === 'expense').reduce((a,b)=>a+b.amount,0);
-        
         if (totalExpenses > 0) {
             const creditRatio = (creditExpenses / totalExpenses);
             if(creditRatio > 0.6) {
@@ -1799,9 +1677,11 @@ window.onload = () => {
         ['cat-manage-name', 'cat-manage-type', 'cat-manage-budget', 'cat-manage-color']
     );
     // Exemplo de uso para o modal de transação
-    setupInclusionButton(
-        '#modal-transaction',
-        '#btn-save-transaction',
-        ['t-desc', 't-amount', 't-date', 't-category']
-    );
+    // (Removido setupInclusionButton do modal de transação para evitar conflito de UI)
 };
+
+// --- CORREÇÃO DE INICIALIZAÇÃO (COLOQUE NO FINAL DO ARQUIVO) ---
+window.Store = Store;
+window.Modal = Modal;
+window.DataMgr = DataMgr;
+window.App = App;

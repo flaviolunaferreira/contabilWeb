@@ -7,81 +7,106 @@ const fs = require('fs')
 const dbPath = path.join(app.getPath('userData'), 'contabilWeb.db')
 const db = new sqlite3.Database(dbPath)
 
-// Inicializa Tabelas
+
+// Inicialização robusta do banco com controle de versão
 function initDB() {
   db.serialize(() => {
-    // Tabela Transactions
-    db.run(`CREATE TABLE IF NOT EXISTS transactions (
-      id INTEGER PRIMARY KEY,
-      desc TEXT,
-      amount REAL,
-      date TEXT,
-      method TEXT,
-      status TEXT,
-      type TEXT,
-      cardId INTEGER,
-      use5thDay INTEGER,
-      category TEXT,
-      checked INTEGER,
-      interest_rate REAL
-    )`)
-    
-    // Migration simples: tentar adicionar a coluna caso não exista (ignora erro se já existir)
-    db.run("ALTER TABLE transactions ADD COLUMN interest_rate REAL", (err) => { /* ignora erroColumn already exists */ })
-    db.run("ALTER TABLE transactions ADD COLUMN recurrence_id INTEGER", (err) => { /* ignora erro */ })
-
-    db.run(`CREATE TABLE IF NOT EXISTS cards (
-      id INTEGER PRIMARY KEY,
-      name TEXT,
-      limit_val REAL,
-      closing INTEGER,
-      due INTEGER
-    )`)
-
-    db.run(`CREATE TABLE IF NOT EXISTS recurring_expenses (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      desc TEXT,
-      amount REAL,
-      day INTEGER,
-      category TEXT,
-      active INTEGER DEFAULT 1
-    )`)
-
-    // NOVA ESTRUTURA DE CATEGORIAS
-    db.run(`CREATE TABLE IF NOT EXISTS category_meta (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT UNIQUE,
-      type TEXT,
-      color TEXT,
-      icon TEXT,
-      budget_limit REAL DEFAULT 0
-    )`)
-
-    // Migration simples para Category Budget
-    db.run("ALTER TABLE category_meta ADD COLUMN budget_limit REAL DEFAULT 0", (err) => { /* ignora erro */ })
-
-    // Migrar categorias antigas (tabela 'categories' com apenas 'name') para 'category_meta'
-    // Primeiro verifica se a tabela antiga existe
-    db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='categories'", (err, row) => {
-        if (!row) {
-             // Se não existe 'categories', talvez já esteja tudo limpo ou só usando 'category_meta'
-        } else {
-            // Se existe, migrar dados
-            db.all("SELECT name FROM categories", (err, rows) => {
-                if (rows && rows.length > 0) {
-                    const stmt = db.prepare("INSERT OR IGNORE INTO category_meta (name, type, color, icon) VALUES (?, ?, ?, ?)");
-                    rows.forEach(r => {
-                        stmt.run(r.name, 'variable', '#94a3b8', 'fa-tag');
-                    });
-                    stmt.finalize();
-                }
-            });
+    db.get('PRAGMA user_version', (err, row) => {
+      let version = row ? row.user_version : 0;
+      try {
+        // v1: Criação inicial
+        if (version < 1) {
+          db.run(`CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY,
+            desc TEXT,
+            amount REAL,
+            date TEXT,
+            method TEXT,
+            status TEXT,
+            type TEXT,
+            cardId INTEGER,
+            use5thDay INTEGER,
+            category TEXT,
+            checked INTEGER,
+            interest_rate REAL,
+            recurrence_id INTEGER,
+            installment_group_id TEXT
+          )`);
+          db.run(`CREATE TABLE IF NOT EXISTS cards (
+            id INTEGER PRIMARY KEY,
+            name TEXT,
+            limit_val REAL,
+            closing INTEGER,
+            due INTEGER
+          )`);
+          db.run(`CREATE TABLE IF NOT EXISTS recurring_expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            desc TEXT,
+            amount REAL,
+            day INTEGER,
+            category TEXT,
+            active INTEGER DEFAULT 1,
+            last_generation_date TEXT
+          )`);
+          db.run(`CREATE TABLE IF NOT EXISTS category_meta (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT UNIQUE,
+            type TEXT,
+            color TEXT,
+            icon TEXT,
+            budget_limit REAL DEFAULT 0
+          )`);
+          db.run('PRAGMA user_version = 1');
+          version = 1;
         }
+        // v2: Adicionar colunas novas se não existirem
+        if (version < 2) {
+          db.run("ALTER TABLE transactions ADD COLUMN installment_group_id TEXT", () => {});
+          db.run("ALTER TABLE recurring_expenses ADD COLUMN last_generation_date TEXT", () => {});
+          db.run('PRAGMA user_version = 2');
+          version = 2;
+        }
+        // v3: Adicionar coluna budget_limit em category_meta
+        if (version < 3) {
+          db.run("ALTER TABLE category_meta ADD COLUMN budget_limit REAL DEFAULT 0", () => {});
+          db.run('PRAGMA user_version = 3');
+          version = 3;
+        }
+        // v4: Migração de categorias antigas
+        if (version < 4) {
+          db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='categories'", (err, row) => {
+            if (row) {
+              db.all("SELECT name FROM categories", (err, rows) => {
+                if (rows && rows.length > 0) {
+                  const stmt = db.prepare("INSERT OR IGNORE INTO category_meta (name, type, color, icon) VALUES (?, ?, ?, ?)");
+                  rows.forEach(r => {
+                    stmt.run(r.name, 'variable', '#94a3b8', 'fa-tag');
+                  });
+                  stmt.finalize();
+                }
+              });
+            }
+          });
+          db.run('PRAGMA user_version = 4');
+          version = 4;
+        }
+      } catch (e) {
+        console.error('Erro na migration do banco:', e);
+      }
+      // v5: Adicionar coluna is_essential em category_meta
+      db.get('PRAGMA user_version', (err, row) => {
+        let version = row ? row.user_version : 0;
+        if (version < 5) {
+          db.run("ALTER TABLE category_meta ADD COLUMN is_essential INTEGER DEFAULT 1", () => {
+            db.run('PRAGMA user_version = 5');
+          });
+        }
+      });
     });
-  })
+  });
 }
 
-initDB()
+initDB();
 
 // --- IPC HANDLERS ---
 ipcMain.handle('db-get-all-transactions', async () => {
@@ -251,10 +276,47 @@ ipcMain.handle('db-nuke', async () => {
   })
 })
 
+
 ipcMain.handle('db-seed', async () => {
-    // Implementar seed básico se necessário no backend ou chamar save loop no front
-    return true
-})
+  return new Promise((resolve, reject) => {
+    db.serialize(() => {
+      // Limpa tabelas
+      db.run("DELETE FROM transactions");
+      db.run("DELETE FROM cards");
+      db.run("DELETE FROM category_meta");
+      db.run("DELETE FROM recurring_expenses");
+
+      // Cartão
+      db.run("INSERT INTO cards (id, name, limit_val, closing, due) VALUES (1, 'Nubank', 5000, 20, 30)");
+
+      // Categorias
+      db.run("INSERT INTO category_meta (name, type, color, icon, budget_limit) VALUES ('Alimentação', 'fixed', '#f59e0b', 'fa-utensils', 1200)");
+      db.run("INSERT INTO category_meta (name, type, color, icon, budget_limit) VALUES ('Moradia', 'fixed', '#3b82f6', 'fa-home', 1800)");
+      db.run("INSERT INTO category_meta (name, type, color, icon, budget_limit) VALUES ('Lazer', 'variable', '#ec4899', 'fa-cocktail', 600)");
+      db.run("INSERT INTO category_meta (name, type, color, icon, budget_limit) VALUES ('Salário', 'income', '#059669', 'fa-money-bill', 0)");
+
+      // Recorrência: Aluguel
+      db.run("INSERT INTO recurring_expenses (desc, amount, day, category, active, last_generation_date) VALUES ('Aluguel', 1500, 5, 'Moradia', 1, date('now', '-3 months'))");
+
+      // Transações: 3 meses de histórico
+      const now = new Date();
+      for (let i = -1; i <= 1; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() + i, 5);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        db.run(`INSERT INTO transactions (desc, amount, date, method, status, type, cardId, use5thDay, category, checked) VALUES ('Salário', 5000, '${ym}-01', 'money', 'paid', 'income', null, 0, 'Salário', 1)`);
+        db.run(`INSERT INTO transactions (desc, amount, date, method, status, type, cardId, use5thDay, category, checked) VALUES ('Aluguel', 1500, '${ym}-05', 'money', 'paid', 'expense', null, 0, 'Moradia', 1)`);
+        db.run(`INSERT INTO transactions (desc, amount, date, method, status, type, cardId, use5thDay, category, checked) VALUES ('Mercado', 600, '${ym}-10', 'credit', 'paid', 'expense', 1, 0, 'Alimentação', 1)`);
+        db.run(`INSERT INTO transactions (desc, amount, date, method, status, type, cardId, use5thDay, category, checked) VALUES ('Cinema', 120, '${ym}-15', 'credit', 'paid', 'expense', 1, 0, 'Lazer', 1)`);
+      }
+      // Exemplo de parcelamento
+      const groupId = 'PARC-' + Date.now();
+      for (let i = 1; i <= 6; i++) {
+        db.run(`INSERT INTO transactions (desc, amount, date, method, status, type, cardId, use5thDay, category, checked, installment_group_id) VALUES ('Notebook (parc ${i}/6)', 500, '${now.getFullYear()}-${String(now.getMonth() + i).padStart(2, '0')}-10', 'credit', 'pending', 'expense', 1, 0, 'Lazer', 0, '${groupId}')`);
+      }
+      resolve(true);
+    });
+  });
+});
 
 
 function createWindow () {
@@ -272,7 +334,7 @@ function createWindow () {
   win.maximize(); // Sempre iniciar maximizado
   win.loadFile('index.html');
 
-  // win.webContents.openDevTools(); // Descomente se quiser DevTools sempre aberto
+  win.webContents.openDevTools(); // DevTools sempre aberto
 
   win.setMenuBarVisibility(false);
 }
