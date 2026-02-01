@@ -9,6 +9,7 @@ export default class LancamentosView {
       t.effectiveDate.getFullYear() === y &&
       (!categoryFilter || t.category === categoryFilter)
     );
+    
     // Renderiza lista de lançamentos
     LancamentosView.renderList(monthTrans, app);
   }
@@ -20,23 +21,29 @@ export default class LancamentosView {
     const term = document.getElementById('search-input')?.value.toLowerCase() || '';
     let sorted = data.filter(t => t.desc.toLowerCase().includes(term));
     sorted.sort((a,b) => a.effectiveDate - b.effectiveDate);
+
     const createRow = (t) => {
       const isInc = t.type === 'income';
       let stClass = t.status === 'paid' ? 'status-paid' : 'status-pending';
       if(t.status === 'pending' && t.effectiveDate < new Date().setHours(0,0,0,0)) stClass = 'status-overdue';
+      
       return `<tr>
         <td class="p-4 text-slate-700 font-bold">${t.effectiveDate.toLocaleDateString('pt-BR')}${t.displayNote?`<div class="text-[10px] italic text-slate-500">${t.displayNote}</div>`:''}</td>
         <td class="p-4 font-extrabold text-slate-900">${t.desc}</td>
-        <td class="p-4">${t.category ? `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-100 text-[#004d2c] text-xs font-black uppercase"><i class="fas fa-tag"></i> ${t.category}</span>` : '<span class="text-slate-400 text-xs">Sem categoria</span>'}</td>
+        <td class="p-4">${t.category ?
+          `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-100 text-[#004d2c] text-xs font-black uppercase"><i class="fas fa-tag"></i> ${t.category}</span>` : '<span class="text-slate-400 text-xs">Sem categoria</span>'}</td>
         <td class="p-4 text-xs font-bold uppercase text-slate-600">${t.method==='credit'?`<i class="fas fa-credit-card text-amber-500"></i> ${t.originLabel}`:'<i class="fas fa-wallet text-emerald-500"></i> Conta'}</td>
         <td class="p-4"><span class="status-pill ${stClass}">${t.status==='paid'?'Pago':'Pendente'}</span></td>
         <td class="p-4 text-right font-black text-lg ${isInc?'text-emerald-600':'text-rose-600'}">${isInc?'+':'-'} ${app.fmt(t.amount)}</td>
         <td class="p-4 text-center flex justify-center gap-2">
           <button onclick="App.toggleStatus(${t.id})" class="text-[#006739] hover:text-[#004d2c] mx-1"><i class="fas fa-check-circle"></i></button>
-          <button onclick="Modal.open('transaction', ${t.id})" class="text-amber-500 hover:text-amber-700 mx-1"><i class="fas fa-edit"></i></button>
+          
+          <button onclick="App.openTransactionModal(${t.id})" class="text-amber-500 hover:text-amber-700 mx-1"><i class="fas fa-edit"></i></button>
+          
           <button onclick="App.deleteTransaction(${t.id})" class="text-rose-400 hover:text-rose-600 mx-1"><i class="fas fa-trash"></i></button>
         </td></tr>`;
     };
+
     if (groupBy === 'none') {
       tbody.innerHTML = sorted.map(t => createRow(t)).join('');
     } else {
@@ -57,6 +64,7 @@ export default class LancamentosView {
         if (t.type === 'income') groups[key].income += t.amount;
         else groups[key].expense += t.amount;
       });
+
       const keys = Object.keys(groups).sort((a,b) => groups[a].sortKey - groups[b].sortKey);
       let saldoAcumulado = 0;
       if (keys.length > 0) {
@@ -68,6 +76,7 @@ export default class LancamentosView {
           }
         });
       }
+
       let html = '';
       keys.forEach(key => {
         const g = groups[key];
