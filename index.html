@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+﻿﻿﻿﻿<!DOCTYPE html>
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
@@ -155,42 +155,39 @@
                 </div>
             </div>
 
-            <!-- Nova Seção de Agrupamento -->
+            <!-- Extrato com Filtragem (SPRINT B) -->
             <div class="glass-card p-6 mt-6">
                 <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
                     <div>
-                        <h3 id="tituloResumo" class="font-black text-slate-900 text-xl">Resumo por Descrição</h3>
-                        <p class="text-xs text-amber-600 font-bold uppercase tracking-wide">Visão detalhada do período</p>
+                        <h3 class="font-black text-slate-900 text-xl">Extrato de Caixa</h3>
+                        <p class="text-xs text-slate-500 font-bold uppercase tracking-wide">Movimentações do Período</p>
                     </div>
                     
-                    <div class="flex items-center gap-4">
+                    <div class="flex items-end gap-2">
                         <div class="flex flex-col">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Prever Saldo para o dia</label>
-                            <input type="date" id="preverSaldoData" class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-600 focus:outline-none focus:border-[#006739]" onchange="App.render()">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Início</label>
+                            <input type="date" id="summary-start" class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500">
                         </div>
-                        
                         <div class="flex flex-col">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Agrupar Demonstrativo Por</label>
-                            <select id="agrupamentoPeriodo" class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-600 focus:outline-none focus:border-[#006739]" onchange="App.render()">
-                                <option value="descricao">Por Descrição</option>
-                                <option value="dia" selected>Por Dia</option>
-                                <option value="semana">Por Semana</option>
-                                <option value="mes">Por Mês</option>
-                            </select>
+                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Fim</label>
+                            <input type="date" id="summary-end" class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500">
                         </div>
+                        <button id="btn-filter-summary" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold text-xs h-[34px] transition shadow-lg shadow-indigo-200">
+                            <i class="fas fa-filter mr-1"></i> Filtrar
+                        </button>
                     </div>
                 </div>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm min-w-[600px]">
-                        <thead class="bg-gradient-to-r from-amber-600 to-orange-600 border-b-4 border-amber-500 text-white">
+                        <thead class="bg-slate-800 text-white border-b-4 border-indigo-500">
                             <tr>
-                                <th id="headerPeriodo" class="p-4 font-black rounded-tl-xl uppercase text-xs tracking-wider">Descrição</th>
-                                <th class="p-4 font-black text-center uppercase text-xs tracking-wider">Qtd</th>
-                                <th class="p-4 font-black text-right uppercase text-xs tracking-wider">Entradas</th>
-                                <th class="p-4 font-black text-right uppercase text-xs tracking-wider">Saídas</th>
-                                <th class="p-4 font-black text-right uppercase text-xs tracking-wider">Resultado</th>
-                                <th class="p-4 font-black text-right rounded-tr-xl uppercase text-xs tracking-wider">Status</th>
+                                <th class="p-3 font-black rounded-tl-xl uppercase text-[10px] tracking-wider">Data</th>
+                                <th class="p-3 font-black uppercase text-[10px] tracking-wider">Descrição</th>
+                                <th class="p-3 font-black uppercase text-[10px] tracking-wider">Categoria</th>
+                                <th class="p-3 font-black text-right uppercase text-[10px] tracking-wider">Entrada</th>
+                                <th class="p-3 font-black text-right uppercase text-[10px] tracking-wider">Saída</th>
+                                <th class="p-3 font-black text-right rounded-tr-xl uppercase text-[10px] tracking-wider">Saldo</th>
                             </tr>
                         </thead>
                         <tbody id="dashboard-summary-table"></tbody>
@@ -227,9 +224,9 @@
                     <h2 class="text-2xl font-black text-slate-800">Extrato Detalhado</h2>
                     <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
                          <select id="agrupamentoRelatorio" onchange="App.render()" class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#006739]">
-                            <option value="none">Sem Agrupamento</option>
-                            <option value="dia">Por Dia</option>
+                            <option value="dia" selected>Por Dia</option>
                             <option value="semana">Por Semana</option>
+                            <option value="ano">Por Ano</option>
                         </select>
                         <input type="text" id="search-input" onkeyup="App.renderList()" placeholder="Buscar..." class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#006739]">
                     </div>
@@ -574,4 +571,3 @@
 </body>
 </body>
 </html>
-

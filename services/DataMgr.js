@@ -8,6 +8,15 @@ export const DataMgr = {
         a.download = `backup_contabil_${new Date().toISOString().split('T')[0]}.json`; 
         a.click(); 
     },
+    async autoBackup() {
+        try {
+            const d = {t: Store.transactions, c: Store.cards, cat: Store.categories, r: Store.recurrences, date: new Date().toISOString()};
+            await window.DB.saveBackup(JSON.stringify(d));
+            console.log("Backup automático realizado com sucesso.");
+        } catch(e) {
+            console.error("Falha no backup automático:", e);
+        }
+    },
     import(e) { 
         const r = new FileReader(); 
         r.onload = async(ev) => { 

@@ -19,5 +19,6 @@ contextBridge.exposeInMainWorld('DB', {
   deleteRecurring: (id) => ipcRenderer.invoke('db-delete-recurring', id),
   
   nuke: () => ipcRenderer.invoke('db-nuke'),
-  seed: () => ipcRenderer.invoke('db-seed')
+  seed: () => ipcRenderer.invoke('db-seed'),
+  saveBackup: (json) => ipcRenderer.invoke('sys-save-backup', json)
 })

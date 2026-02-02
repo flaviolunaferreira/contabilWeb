@@ -17,7 +17,7 @@ export default class LancamentosView {
   static renderList(data, app) {
     const tbody = document.getElementById('transactions-table');
     if(!tbody) return;
-    const groupBy = document.getElementById('agrupamentoRelatorio')?.value || 'none';
+    const groupBy = document.getElementById('agrupamentoRelatorio')?.value || 'dia';
     const term = document.getElementById('search-input')?.value.toLowerCase() || '';
     let sorted = data.filter(t => t.desc.toLowerCase().includes(term));
     sorted.sort((a,b) => a.effectiveDate - b.effectiveDate);
@@ -44,49 +44,50 @@ export default class LancamentosView {
         </td></tr>`;
     };
 
-    if (groupBy === 'none') {
-      tbody.innerHTML = sorted.map(t => createRow(t)).join('');
-    } else {
-      let groups = {};
-      sorted.forEach(t => {
-        let key, label;
-        if (groupBy === 'dia') {
-          key = t.effectiveDate.toISOString().split('T')[0];
-          label = t.effectiveDate.toLocaleDateString('pt-BR');
-        } else if (groupBy === 'semana') {
-          const firstDay = new Date(t.effectiveDate.getFullYear(), t.effectiveDate.getMonth(), 1).getDay();
-          const weekNo = Math.ceil((t.effectiveDate.getDate() + firstDay) / 7);
-          key = `${t.effectiveDate.getFullYear()}-${t.effectiveDate.getMonth()}-w${weekNo}`;
-          label = `Semana ${weekNo}`;
-        }
-        if (!groups[key]) groups[key] = { label, items: [], income: 0, expense: 0, sortKey: t.effectiveDate.getTime() };
-        groups[key].items.push(t);
-        if (t.type === 'income') groups[key].income += t.amount;
-        else groups[key].expense += t.amount;
-      });
-
-      const keys = Object.keys(groups).sort((a,b) => groups[a].sortKey - groups[b].sortKey);
-      let saldoAcumulado = 0;
-      if (keys.length > 0) {
-        const firstDate = new Date(groups[keys[0]].sortKey);
-        app.processedTransactions.forEach(t => {
-          if (t.effectiveDate < firstDate) {
-            if (t.type === 'income') saldoAcumulado += t.amount;
-            else saldoAcumulado -= t.amount;
-          }
-        });
+    let groups = {};
+    sorted.forEach(t => {
+      let key, label;
+      if (groupBy === 'semana') {
+        const firstDay = new Date(t.effectiveDate.getFullYear(), t.effectiveDate.getMonth(), 1).getDay();
+        const weekNo = Math.ceil((t.effectiveDate.getDate() + firstDay) / 7);
+        key = `${t.effectiveDate.getFullYear()}-${t.effectiveDate.getMonth()}-w${weekNo}`;
+        label = `Semana ${weekNo}`;
+      } else if (groupBy === 'ano') {
+        key = t.effectiveDate.getFullYear();
+        label = `Ano ${key}`;
+      } else {
+        // Default: 'dia'
+        key = t.effectiveDate.toISOString().split('T')[0];
+        label = t.effectiveDate.toLocaleDateString('pt-BR');
       }
+      
+      if (!groups[key]) groups[key] = { label, items: [], income: 0, expense: 0, sortKey: t.effectiveDate.getTime() };
+      groups[key].items.push(t);
+      if (t.type === 'income') groups[key].income += t.amount;
+      else groups[key].expense += t.amount;
+    });
 
-      let html = '';
-      keys.forEach(key => {
-        const g = groups[key];
-        const movimento = g.income - g.expense;
-        saldoAcumulado += movimento;
-        html += `<tr class="group-header"><td colspan="7" class="p-4 font-black text-sm uppercase tracking-wider"><i class="fas fa-calendar-alt mr-2"></i>${g.label}</td></tr>`;
-        html += g.items.map(t => createRow(t)).join('');
-        html += `<tr class="group-footer"><td colspan="5" class="p-4 text-right font-bold text-sm text-slate-700">Receitas: <span class="text-emerald-600 font-black text-base">${app.fmt(g.income)}</span> <span class="mx-2">|</span> Despesas: <span class="text-rose-600 font-black text-base">${app.fmt(g.expense)}</span></td><td colspan="2" class="p-4 font-black text-right text-lg ${saldoAcumulado>=0?'text-emerald-600':'text-rose-600'}"><i class="fas fa-calculator mr-2"></i>Saldo: ${app.fmt(saldoAcumulado)}</td></tr>`;
+    const keys = Object.keys(groups).sort((a,b) => groups[a].sortKey - groups[b].sortKey);
+    let saldoAcumulado = 0;
+    if (keys.length > 0) {
+      const firstDate = new Date(groups[keys[0]].sortKey);
+      app.processedTransactions.forEach(t => {
+        if (t.effectiveDate < firstDate) {
+          if (t.type === 'income') saldoAcumulado += t.amount;
+          else saldoAcumulado -= t.amount;
+        }
       });
-      tbody.innerHTML = html;
     }
+
+    let html = '';
+    keys.forEach(key => {
+      const g = groups[key];
+      const movimento = g.income - g.expense;
+      saldoAcumulado += movimento;
+      html += `<tr class="group-header"><td colspan="7" class="p-4 font-black text-sm uppercase tracking-wider"><i class="fas fa-calendar-alt mr-2"></i>${g.label}</td></tr>`;
+      html += g.items.map(t => createRow(t)).join('');
+      html += `<tr class="group-footer"><td colspan="5" class="p-4 text-right font-bold text-sm text-slate-700">Receitas: <span class="text-emerald-600 font-black text-base">${app.fmt(g.income)}</span> <span class="mx-2">|</span> Despesas: <span class="text-rose-600 font-black text-base">${app.fmt(g.expense)}</span></td><td colspan="2" class="p-4 font-black text-right text-lg ${saldoAcumulado>=0?'text-emerald-600':'text-rose-600'}"><i class="fas fa-calculator mr-2"></i>Saldo: ${app.fmt(saldoAcumulado)}</td></tr>`;
+    });
+    tbody.innerHTML = html;
   }
 }

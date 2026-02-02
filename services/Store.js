@@ -1,3 +1,5 @@
+import { calculate5thBusinessDay } from '../utils/helpers.js';
+
 export const Store = {
     transactions: [],
     cards: [],
@@ -24,8 +26,46 @@ export const Store = {
             }
             this.categories.sort((a,b) => a.name.localeCompare(b.name));
             await this.checkRecurringGenerator();
+            await this.migrateData(); // FASE 2: Migração de dados antigos
         } catch(e) { 
             console.error("Erro no Store:", e); 
+        }
+    },
+
+    // FASE 2: Garante que transações antigas tenham effective_date persistido
+    async migrateData() {
+        const updates = [];
+        for(const t of this.transactions) {
+            if(!t.effective_date) {
+                let effDate = new Date(t.date + 'T00:00:00');
+                
+                // Lógica de 5º dia útil
+                if (t.type === 'income' && t.use5thDay) {
+                    effDate.setDate(calculate5thBusinessDay(effDate.getFullYear(), effDate.getMonth()));
+                }
+                
+                // Lógica de Cartão de Crédito
+                if (t.method === 'credit' && t.cardId) {
+                    const card = this.cards.find(c => c.id == t.cardId);
+                    if (card) {
+                        const originalDate = new Date(t.date + 'T00:00:00');
+                        effDate.setDate(1);
+                        if (originalDate.getDate() >= card.closing) effDate.setMonth(effDate.getMonth() + 1);
+                        if (card.due < card.closing) effDate.setMonth(effDate.getMonth() + 1);
+                        effDate.setDate(card.due);
+                    }
+                }
+                
+                const isoEff = `${effDate.getFullYear()}-${String(effDate.getMonth()+1).padStart(2,'0')}-${String(effDate.getDate()).padStart(2,'0')}`;
+                t.effective_date = isoEff;
+                updates.push(window.DB.saveTransaction(t));
+            }
+        }
+        
+        if(updates.length > 0) {
+            console.log(`[Migração FASE 2] Atualizando datas efetivas de ${updates.length} transações...`);
+            await Promise.all(updates);
+            this.transactions = await window.DB.getAllTransactions();
         }
     },
 
@@ -99,6 +139,16 @@ export const Store = {
     async updateCategoryBudget(name, amount) { 
         const cat = this.categories.find(c => c.name === name); 
         if(cat) { cat.budget_limit = parseFloat(amount)||0; await window.DB.updateCategory(cat); } 
+    },
+    async updateCategoryDetails(catObj) { 
+        const cat = this.categories.find(c => c.name === catObj.name); 
+        if(cat) { 
+            Object.assign(cat, catObj); 
+            await window.DB.updateCategory(cat); 
+            await this.init(); 
+            return true;
+        } 
+        return false; 
     },
     async deleteCategory(name) { 
         await window.DB.deleteCategory(name); await this.init(); 

@@ -3,6 +3,7 @@ export default class CartoesView {
   if(!container) return;
 
   // 1. Calcular Totais do Mês Selecionado
+  const today = new Date();
   const m = app.currentDate.getMonth();
   const y = app.currentDate.getFullYear();
     
@@ -38,16 +39,31 @@ export default class CartoesView {
     const available = limit - currentInvoice;
     const pct = limit > 0 ? (currentInvoice / limit) * 100 : 0;
         
+    // Lógica de Status da Fatura
+    const viewDate = new Date(y, m, 1);
+    const currentMonthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+    const isPastMonth = viewDate < currentMonthStart;
+    const isCurrentMonth = m === today.getMonth() && y === today.getFullYear();
+    const isClosed = isPastMonth || (isCurrentMonth && today.getDate() >= card.closing);
+
     // Status da barra
     let barColor = 'bg-emerald-500';
     if(pct > 50) barColor = 'bg-amber-500';
     if(pct > 80) barColor = 'bg-rose-500';
+    if(isClosed) barColor = 'bg-indigo-500'; // Cor diferenciada para fechada
+
+    const statusBadge = isClosed 
+        ? `<span class="bg-indigo-100 text-indigo-700 text-[10px] px-2 py-1 rounded-full font-bold uppercase border border-indigo-200">Fatura Fechada</span>`
+        : `<span class="bg-emerald-100 text-emerald-700 text-[10px] px-2 py-1 rounded-full font-bold uppercase border border-emerald-200">Aberta</span>`;
 
     return `
     <div class="glass-card p-6 relative overflow-hidden group hover:scale-[1.02] transition duration-300">
       <div class="flex justify-between items-start mb-4">
         <div>
-          <h3 class="font-black text-slate-800 text-lg">${card.name}</h3>
+          <div class="flex items-center gap-2 mb-1">
+             <h3 class="font-black text-slate-800 text-lg">${card.name}</h3>
+             ${statusBadge}
+          </div>
           <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
             Fecha dia ${card.closing} • Vence dia ${card.due}
           </p>
@@ -78,4 +94,3 @@ export default class CartoesView {
   }).join('');
   }
 }
-

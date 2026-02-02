@@ -24,7 +24,7 @@ export default class Modal {
   }
 
   // Função estática para facilitar a abertura de detalhes do cartão via App
-  static openCardDetails(name, txs, total, paid, pending, filter) {
+  static openCardDetails(name, txs, total, paid, pending, filter, nextTotal = 0) {
     this.open('card-details');
     const titleEl = document.getElementById('card-details-title');
     const filterEl = document.getElementById('card-details-filter');
@@ -32,6 +32,7 @@ export default class Modal {
     const paidEl = document.getElementById('card-details-paid');
     const pendingEl = document.getElementById('card-details-pending');
     const checkedEl = document.getElementById('card-details-checked');
+    const nextTotalEl = document.getElementById('card-details-next');
     
     if(titleEl) titleEl.innerText = name;
     if(filterEl) filterEl.innerText = filter ? `Filtrado por: ${filter}` : 'Todas as Categorias';
@@ -39,6 +40,8 @@ export default class Modal {
     if(paidEl) paidEl.innerText = App.fmt(paid);
     if(pendingEl) pendingEl.innerText = App.fmt(pending);
     
+    if(nextTotalEl) nextTotalEl.innerText = App.fmt(nextTotal);
+
     // Calcula o valor conferido (checked)
     const checkedTotal = txs.filter(t => t.checked).reduce((a, b) => a + b.amount, 0);
     if(checkedEl) checkedEl.innerText = App.fmt(checkedTotal);
@@ -51,7 +54,10 @@ export default class Modal {
                 <td class="p-3 text-center">
                     <input type="checkbox" ${t.checked ? 'checked' : ''} onchange="App.toggleChecked(${t.id})" class="w-4 h-4 accent-[#006739]">
                 </td>
-                <td class="p-3 text-slate-600 font-bold">${new Date(t.date + 'T00:00:00').toLocaleDateString('pt-BR')}</td>
+                <td class="p-3 text-slate-600 text-xs">
+                    <div class="font-bold text-slate-700">Compra: ${new Date(t.date + 'T00:00:00').toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}</div>
+                    <div class="text-[10px] text-slate-400">Fatura: ${new Date(t.effectiveDate).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}</div>
+                </td>
                 <td class="p-3 font-bold text-slate-800">${t.desc}</td>
                 <td class="p-3 uppercase text-[10px] font-black text-slate-400">${t.category || '-'}</td>
                 <td class="p-3"><span class="status-pill ${t.status === 'paid' ? 'status-paid' : 'status-pending'}">${t.status === 'paid' ? 'Pago' : 'Pend'}</span></td>

@@ -9,8 +9,8 @@ function generateRecurringListHTML(store, app) {
     return store.recurrences.map(r => `
         <div class="flex justify-between items-center p-3 bg-white border border-slate-100 rounded-lg hover:shadow-sm transition">
           <div>
-            <p class="font-bold text-slate-800">${r.desc}</p>
-            <p class="text-xs text-slate-500">Todo dia ${r.day} • ${app.fmt(r.amount)} • <span class="uppercase font-bold text-[10px] bg-slate-100 px-1 rounded">${r.category}</span></p>
+            <p class="font-bold text-slate-800">${r.desc.replace(/'/g, "&#39;")}</p>
+            <p class="text-xs text-slate-500">Todo dia ${r.day} • ${app.fmt(r.amount)} • <span class="uppercase font-bold text-[10px] bg-slate-100 px-1 rounded">${r.category.replace(/'/g, "&#39;")}</span></p>
           </div>
           <button onclick="Store.deleteRecurring(${r.id}).then(() => CadastrosView.updateRecurringListOnly(Store, App))" class="text-rose-400 hover:text-rose-600 transition w-8 h-8 flex items-center justify-center rounded-full hover:bg-rose-50">
              <i class="fas fa-trash"></i>
@@ -25,13 +25,13 @@ function generateCategoryListHTML(store) {
     if(!store.categories || store.categories.length === 0) return '<p class="text-slate-400 p-4 text-sm">Nenhuma categoria.</p>';
 
     return store.categories.map(c => `
-      <div class="flex items-center justify-between p-3 border-b border-slate-100 last:border-0 hover:bg-slate-50">
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-lg shadow-sm flex items-center justify-center text-white" style="background-color: ${c.color}">
+      <div class="flex items-center justify-between p-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 group">
+        <div class="flex items-center gap-3 cursor-pointer flex-1" onclick="App.filterByCategory('${c.name.replace(/'/g, "\\'")}')" title="Ver lançamentos desta categoria">
+          <div class="w-8 h-8 rounded-lg shadow-sm flex items-center justify-center text-white transition-transform group-hover:scale-110" style="background-color: ${c.color}">
             <i class="fas ${c.icon || 'fa-tag'}"></i>
           </div>
           <div>
-            <p class="font-bold text-slate-800 text-sm">${c.name}</p>
+            <p class="font-bold text-slate-800 text-sm group-hover:text-indigo-600 transition-colors">${c.name.replace(/'/g, "&#39;")}</p>
             <p class="text-[10px] text-slate-500 uppercase font-bold">
                 ${translateType[c.type] || c.type} 
                 ${(c.is_essential === 0 || c.is_essential === false) ? '<span class="text-rose-400 ml-1">(Não Essencial)</span>' : ''}
@@ -44,9 +44,12 @@ function generateCategoryListHTML(store) {
                 <span class="text-[9px] font-bold text-slate-400 uppercase">Teto</span>
                 <input type="number" value="${c.budget_limit || ''}" placeholder="∞" 
                     class="w-20 p-1 text-xs border border-slate-200 rounded focus:border-indigo-500 text-right font-bold text-slate-700" 
-                    onchange="Store.updateCategoryBudget('${c.name}', this.value)" title="Definir Teto">
+                    onchange="Store.updateCategoryBudget('${c.name.replace(/'/g, "\\'")}', this.value)" title="Definir Teto">
              </div>` : ''}
-            <button onclick="Store.deleteCategory('${c.name}').then(() => CadastrosView.updateCatListOnly(Store))" class="text-rose-400 hover:text-rose-600 transition w-8">
+            <button onclick="App.prepareEditCategory('${c.name.replace(/'/g, "\\'")}')" class="text-amber-400 hover:text-amber-600 transition w-8 h-8 flex items-center justify-center rounded-full hover:bg-amber-50" title="Editar">
+               <i class="fas fa-edit"></i>
+            </button>
+            <button onclick="Store.deleteCategory('${c.name.replace(/'/g, "\\'")}').then(() => CadastrosView.updateCatListOnly(Store))" class="text-rose-400 hover:text-rose-600 transition w-8 h-8 flex items-center justify-center rounded-full hover:bg-rose-50" title="Excluir">
                <i class="fas fa-trash"></i>
             </button>
         </div>

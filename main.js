@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron')
 const path = require('path')
 const sqlite3 = require('sqlite3').verbose()
+const fs = require('fs')
 
 // Dados do BD
 const dbPath = path.join(app.getPath('userData'), 'contabilWeb.db')
@@ -8,6 +9,7 @@ const db = new sqlite3.Database(dbPath)
 
 function initDB() {
   db.serialize(() => {
+    db.get("PRAGMA foreign_keys = ON"); // Garante integridade referencial
     db.get('PRAGMA user_version', (err, row) => {
       let version = row ? row.user_version : 0;
       
@@ -35,6 +37,12 @@ function initDB() {
         try { db.run("ALTER TABLE category_meta ADD COLUMN is_essential INTEGER DEFAULT 1", () => {}); } catch(e){}
         db.run('PRAGMA user_version = 5');
       }
+      // v6: Datas Efetivas e Purchase ID (FASE 2 - Integridade de Dados)
+      if (version < 6) {
+        try { db.run("ALTER TABLE transactions ADD COLUMN effective_date TEXT", () => {}); } catch(e){}
+        try { db.run("ALTER TABLE transactions ADD COLUMN purchase_id TEXT", () => {}); } catch(e){}
+        db.run('PRAGMA user_version = 6');
+      }
     });
   });
 }
@@ -54,7 +62,7 @@ ipcMain.handle('db-add-category', async (event, catObj) => {
     const color = catObj.color || '#94a3b8';
     const icon = catObj.icon || 'fa-tag';
     const budget = catObj.budget_limit || 0;
-    const isEssential = (catObj.is_essential === false || catObj.is_essential === 0) ? 0 : 1;
+    const isEssential = (catObj.is_essential === 1 || catObj.is_essential === true || catObj.is_essential === '1') ? 1 : 0;
     return new Promise((resolve, reject) => {
         db.run("INSERT OR IGNORE INTO category_meta (name, type, color, icon, budget_limit, is_essential) VALUES (?, ?, ?, ?, ?, ?)", 
             [name, type, color, icon, budget, isEssential], 
@@ -65,7 +73,8 @@ ipcMain.handle('db-add-category', async (event, catObj) => {
 
 ipcMain.handle('db-update-category', async (event, cat) => {
     return new Promise((resolve, reject) => {
-        const isEssential = (cat.is_essential === false || cat.is_essential === 0) ? 0 : 1;
+        // Garante que is_essential seja sempre 0 ou 1
+        const isEssential = (cat.is_essential === 1 || cat.is_essential === true || cat.is_essential === '1') ? 1 : 0;
         db.run("UPDATE category_meta SET type=?, color=?, icon=?, budget_limit=?, is_essential=? WHERE name=?", 
             [cat.type, cat.color, cat.icon, cat.budget_limit || 0, isEssential, cat.name], 
             (err) => err ? reject(err) : resolve(true)
@@ -77,8 +86,8 @@ ipcMain.handle('db-delete-category', async (event, name) => new Promise((resolve
 
 ipcMain.handle('db-save-transaction', async (event, t) => {
   return new Promise((resolve, reject) => {
-    const query = `INSERT INTO transactions (id, desc, amount, date, method, status, type, cardId, use5thDay, category, checked, interest_rate, recurrence_id, installment_group_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET desc=excluded.desc, amount=excluded.amount, date=excluded.date, method=excluded.method, status=excluded.status, type=excluded.type, cardId=excluded.cardId, use5thDay=excluded.use5thDay, category=excluded.category, checked=excluded.checked, interest_rate=excluded.interest_rate, recurrence_id=excluded.recurrence_id, installment_group_id=excluded.installment_group_id`
-    db.run(query, [t.id, t.desc, t.amount, t.date, t.method, t.status, t.type, t.cardId, t.use5thDay?1:0, t.category, t.checked?1:0, t.interest_rate||null, t.recurrence_id||null, t.installment_group_id||null], function(err) { err ? reject(err) : resolve(this.lastID || t.id); })
+    const query = `INSERT INTO transactions (id, desc, amount, date, method, status, type, cardId, use5thDay, category, checked, interest_rate, recurrence_id, installment_group_id, effective_date, purchase_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET desc=excluded.desc, amount=excluded.amount, date=excluded.date, method=excluded.method, status=excluded.status, type=excluded.type, cardId=excluded.cardId, use5thDay=excluded.use5thDay, category=excluded.category, checked=excluded.checked, interest_rate=excluded.interest_rate, recurrence_id=excluded.recurrence_id, installment_group_id=excluded.installment_group_id, effective_date=excluded.effective_date, purchase_id=excluded.purchase_id`
+    db.run(query, [t.id, t.desc, t.amount, t.date, t.method, t.status, t.type, t.cardId, t.use5thDay?1:0, t.category, t.checked?1:0, t.interest_rate||null, t.recurrence_id||null, t.installment_group_id||null, t.effective_date||null, t.purchase_id||null], function(err) { err ? reject(err) : resolve(this.lastID || t.id); })
   })
 })
 
@@ -87,6 +96,17 @@ ipcMain.handle('db-delete-recurring', async (event, id) => new Promise((resolve,
 ipcMain.handle('db-delete-transaction', async (event, id) => new Promise((resolve, reject) => db.run("DELETE FROM transactions WHERE id = ?", [id], (err) => err ? reject(err) : resolve(true))));
 ipcMain.handle('db-save-card', async (event, c) => new Promise((resolve, reject) => db.run(`INSERT INTO cards (id, name, limit_val, closing, due) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, limit_val=excluded.limit_val, closing=excluded.closing, due=excluded.due`, [c.id, c.name, c.limit, c.closing, c.due], (err) => err ? reject(err) : resolve(true))));
 ipcMain.handle('db-delete-card', async (event, id) => new Promise((resolve, reject) => db.run("DELETE FROM cards WHERE id = ?", [id], (err) => err ? reject(err) : resolve(true))));
+
+// BACKUP AUTOMÁTICO (FASE 5)
+ipcMain.handle('sys-save-backup', async (event, data) => {
+  try {
+    const backupDir = path.join(app.getPath('userData'), 'backups');
+    if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir);
+    const filePath = path.join(backupDir, `backup_auto.json`);
+    fs.writeFileSync(filePath, data);
+    return true;
+  } catch (e) { console.error("Backup Error:", e); return false; }
+});
 
 // APAGAR TUDO (Reset Completo)
 ipcMain.handle('db-nuke', async () => {

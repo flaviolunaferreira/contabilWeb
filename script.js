@@ -14,6 +14,8 @@ const App = {
         await Store.init();
         this.populateCategoryFilter(); 
         this.render(); 
+        // FASE 5: Backup na inicialização e após operações (via Store.init)
+        DataMgr.autoBackup();
     },
     
     // Utilitário global para formatação (usado no HTML)
@@ -50,28 +52,41 @@ const App = {
     processTransactions() {
         // Pré-processa datas e regras de negócio (5º dia útil, fechamento cartão)
         this.processedTransactions = Store.transactions.map(t => {
-            let effectiveDate = new Date(t.date + 'T00:00:00');
+            let effectiveDate;
+            
+            // FASE 2: Usa data persistida se existir, senão usa fallback (migração ocorre no Store.js)
+            if (t.effective_date) {
+                effectiveDate = new Date(t.effective_date + 'T00:00:00');
+            } else {
+                // Fallback para transações antigas não migradas
+                effectiveDate = new Date(t.date + 'T00:00:00');
+                if (t.type === 'income' && t.use5thDay) { 
+                    effectiveDate.setDate(calculate5thBusinessDay(effectiveDate.getFullYear(), effectiveDate.getMonth())); 
+                }
+                if (t.method === 'credit' && t.cardId) {
+                    const card = Store.cards.find(c => c.id == t.cardId);
+                    if (card) {
+                        const originalDate = new Date(t.date + 'T00:00:00');
+                        effectiveDate.setDate(1); 
+                        if (originalDate.getDate() >= card.closing) effectiveDate.setMonth(effectiveDate.getMonth() + 1);
+                        if (card.due < card.closing) effectiveDate.setMonth(effectiveDate.getMonth() + 1);
+                        effectiveDate.setDate(card.due);
+                    }
+                }
+            }
+
             let displayNote = '';
             let originLabel = t.method === 'credit' ? 'Cartão' : 'Conta';
             
             if (t.type === 'income' && t.use5thDay) { 
-                effectiveDate.setDate(calculate5thBusinessDay(effectiveDate.getFullYear(), effectiveDate.getMonth())); 
                 displayNote = '5º Dia Útil'; 
             }
             
             if (t.method === 'credit' && t.cardId) {
                 const card = Store.cards.find(c => c.id == t.cardId);
                 if (card) {
-                    const originalDate = new Date(t.date + 'T00:00:00');
-                    effectiveDate.setDate(1); 
-                    if (originalDate.getDate() >= card.closing) {
-                        effectiveDate.setMonth(effectiveDate.getMonth() + 1);
-                    }
-                    if (card.due < card.closing) {
-                        effectiveDate.setMonth(effectiveDate.getMonth() + 1);
-                    }
-                    effectiveDate.setDate(card.due);
                     originLabel = card.name; 
+                    const originalDate = new Date(t.date + 'T00:00:00');
                     displayNote = `Compra: ${originalDate.toLocaleDateString('pt-BR')}`;
                 }
             }
@@ -168,6 +183,8 @@ const App = {
             document.getElementById('t-category').value = t.category || '';
             document.getElementById('t-method').value = t.method;
             if(t.cardId) cardSelect.value = t.cardId;
+            // Recupera estado do checkbox 5º Dia Útil
+            document.getElementById('t-dia-util').checked = t.use5thDay;
             // Define tipo visualmente
             this.setModalType(t.type);
         } else {
@@ -244,6 +261,24 @@ const App = {
                 this.populateCategoryFilter(); 
             }
 
+            // Helper para calcular data efetiva no momento do salvamento (Persistência)
+            const calcEffectiveDate = (dateStr, isCredit, cId, is5th) => {
+                let d = new Date(dateStr + 'T00:00:00');
+                if (is5th) {
+                     d.setDate(calculate5thBusinessDay(d.getFullYear(), d.getMonth()));
+                } else if (isCredit && cId) {
+                    const card = Store.cards.find(c => c.id == cId);
+                    if(card) {
+                        const originalDate = new Date(dateStr + 'T00:00:00');
+                        d.setDate(1);
+                        if (originalDate.getDate() >= card.closing) d.setMonth(d.getMonth() + 1);
+                        if (card.due < card.closing) d.setMonth(d.getMonth() + 1);
+                        d.setDate(card.due);
+                    }
+                }
+                return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            };
+
             const baseT = { 
                 amount, method, status, type,
                 cardId: method==='credit'?cardId:null, 
@@ -252,22 +287,28 @@ const App = {
                 interest_rate: interestRate 
             };
             if(id) {
-                await Store.saveTransaction({ id: parseInt(id), ...baseT, desc, date: dateVal, checked: false });
+                const effDate = calcEffectiveDate(dateVal, method==='credit', cardId, (type==='income' && use5thDay));
+                await Store.saveTransaction({ id: parseInt(id), ...baseT, desc, date: dateVal, checked: false, effective_date: effDate });
             } else {
                 const [y, m, d] = dateVal.split('-').map(Number);
                 let startDate = new Date(y, m - 1, d);
+                // Gera ID único para grupo de parcelas (apenas se houver múltiplas)
+                const groupId = repeatCount > 1 ? `${Date.now()}_${Math.random().toString(36).substr(2)}` : null;
                 const updates = [];
                 for (let i = 0; i < repeatCount; i++) {
                     let nextDate = addMonthsPreservingDay(startDate, i);
                     const isoDate = `${nextDate.getFullYear()}-${String(nextDate.getMonth()+1).padStart(2,'0')}-${String(nextDate.getDate()).padStart(2,'0')}`;
                     
+                    const effDate = calcEffectiveDate(isoDate, method==='credit', cardId, (type==='income' && use5thDay));
                     let finalDesc = desc;
                     if(repeatCount > 1) finalDesc = `${desc} (${i+1}/${repeatCount})`;
                     updates.push(Store.saveTransaction({ 
                         ...baseT, 
                         desc: finalDesc,
                         date: isoDate, 
-                        checked: false 
+                        checked: false,
+                        installment_group_id: groupId,
+                        effective_date: effDate
                     }));
                 }
                 await Promise.all(updates);
@@ -355,11 +396,23 @@ const App = {
         this.currentCardTransactions = txs; 
         this.currentCardId = id;
         
+        // Calcula previsão da próxima fatura
+        const nextDate = new Date(y, m + 1, 1);
+        const nm = nextDate.getMonth();
+        const ny = nextDate.getFullYear();
+        const nextTxs = this.processedTransactions.filter(t => 
+            t.cardId == id && 
+            t.effectiveDate.getMonth() === nm && 
+            t.effectiveDate.getFullYear() === ny
+        );
+        const nextTotal = nextTxs.reduce((a,b) => a + b.amount, 0);
+
         Modal.openCardDetails(name, txs, 
             txs.reduce((a,b)=>a+b.amount,0), 
             txs.filter(t=>t.status==='paid').reduce((a,b)=>a+b.amount,0), 
             txs.filter(t=>t.status==='pending').reduce((a,b)=>a+b.amount,0), 
-            f
+            f,
+            nextTotal
         );
     },
     
@@ -376,8 +429,28 @@ const App = {
         } 
     },
     
-    payCardInvoice() { 
+    async payCardInvoice() { 
         if(!confirm("Pagar todas as pendências desta fatura?")) return;
+        
+        // Opção de gerar lançamento na conta corrente
+        const pendingTxs = this.currentCardTransactions.filter(t => t.status === 'pending');
+        const totalToPay = pendingTxs.reduce((a,b) => a + b.amount, 0);
+
+        if(totalToPay > 0 && confirm(`Deseja lançar uma despesa de R$ ${this.fmt(totalToPay)} na Conta Corrente referente a este pagamento?`)) {
+             const cardName = Store.cards.find(c => c.id == this.currentCardId)?.name || 'Cartão';
+             await Store.saveTransaction({
+                 id: Date.now(),
+                 desc: `Pagamento Fatura ${cardName}`,
+                 amount: totalToPay,
+                 date: new Date().toISOString().split('T')[0], // Hoje
+                 method: 'debit',
+                 status: 'paid',
+                 type: 'expense',
+                 category: 'Pagamento de Fatura',
+                 checked: true
+             });
+        }
+
         const updates = [];
         for(const t of this.currentCardTransactions) { 
             const tr = Store.transactions.find(x => x.id === t.id);

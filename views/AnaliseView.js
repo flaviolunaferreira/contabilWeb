@@ -12,6 +12,11 @@ export default class AnaliseView {
       if (t.type === 'expense' && t.status === 'pending' && t.effectiveDate > hoje) {
         const cleanName = t.desc.replace(/\s\(\d+\/\d+\)$/, '').trim();
         const gid = t.installment_group_id || cleanName;
+        
+        // Alerta preventivo: parcelas sem ID de grupo podem ser agrupadas incorretamente
+        if (!t.installment_group_id && /\(\d+\/\d+\)$/.test(t.desc)) {
+          console.warn(`⚠️ Parcela detectada sem installment_group_id: "${t.desc}" (ID: ${t.id}). Agrupamento por nome pode misturar compras diferentes.`);
+        }
 
         if (!futureInstallments[gid]) {
           futureInstallments[gid] = {
