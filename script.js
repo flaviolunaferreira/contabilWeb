@@ -1,7 +1,9 @@
+// [FILEPATH:script.js]
 import { Store } from './services/Store.js';
 import { DataMgr } from './services/DataMgr.js';
 import Modal from './components/Modal.js';
-import { fmt, addMonthsPreservingDay, calculate5thBusinessDay } from './utils/helpers.js';
+import { fmt } from './utils/helpers.js';
+import DateUtils from './utils/DateUtils.js'; // Importação nova
 
 const App = {
     currentDate: new Date(),
@@ -14,11 +16,9 @@ const App = {
         await Store.init();
         this.populateCategoryFilter(); 
         this.render(); 
-        // FASE 5: Backup na inicialização e após operações (via Store.init)
         DataMgr.autoBackup();
     },
     
-    // Utilitário global para formatação (usado no HTML)
     fmt: fmt, 
 
     populateCategoryFilter() { 
@@ -45,31 +45,46 @@ const App = {
     changeDate(months) { 
         this.currentDate.setMonth(this.currentDate.getMonth() + months);
         this.render(); 
-        // Atualiza aba de cadastros se estiver nela
         if(this.currentView === 'cadastros' && window.CadastrosView) window.CadastrosView.forceRerender(Store, this);
     },
     
     processTransactions() {
-        // Pré-processa datas e regras de negócio (5º dia útil, fechamento cartão)
+        // CORREÇÃO: Uso de DateUtils para processamento preciso
         this.processedTransactions = Store.transactions.map(t => {
             let effectiveDate;
             
-            // FASE 2: Usa data persistida se existir, senão usa fallback (migração ocorre no Store.js)
             if (t.effective_date) {
-                effectiveDate = new Date(t.effective_date + 'T00:00:00');
+                // Parse seguro (local time)
+                effectiveDate = DateUtils.parseLocal(t.effective_date);
             } else {
-                // Fallback para transações antigas não migradas
-                effectiveDate = new Date(t.date + 'T00:00:00');
+                // Fallback corrigido
+                effectiveDate = DateUtils.parseLocal(t.date);
+                
                 if (t.type === 'income' && t.use5thDay) { 
-                    effectiveDate.setDate(calculate5thBusinessDay(effectiveDate.getFullYear(), effectiveDate.getMonth())); 
+                    const day5 = DateUtils.get5thBusinessDay(effectiveDate.getFullYear(), effectiveDate.getMonth());
+                    effectiveDate.setDate(day5);
                 }
+                
                 if (t.method === 'credit' && t.cardId) {
                     const card = Store.cards.find(c => c.id == t.cardId);
                     if (card) {
-                        const originalDate = new Date(t.date + 'T00:00:00');
-                        effectiveDate.setDate(1); 
-                        if (originalDate.getDate() >= card.closing) effectiveDate.setMonth(effectiveDate.getMonth() + 1);
-                        if (card.due < card.closing) effectiveDate.setMonth(effectiveDate.getMonth() + 1);
+                        const originalDate = DateUtils.parseLocal(t.date);
+                        
+                        // Lógica de fechamento (Compra antes ou depois do fechamento)
+                        effectiveDate.setDate(1); // Reset para dia 1 para navegar meses com segurança
+                        
+                        if (originalDate.getDate() >= card.closing) {
+                             effectiveDate.setMonth(effectiveDate.getMonth() + 1);
+                        }
+                        
+                        // Se vencimento é menor que fechamento (ex: fecha dia 25, vence dia 5 do próximo)
+                        if (card.due < card.closing) {
+                             effectiveDate.setMonth(effectiveDate.getMonth() + 1);
+                        }
+                        
+                        // Fixação do dia de vencimento
+                        // O JS cuida do overflow de mês automaticamente aqui no setDate, 
+                        // mas idealmente o vencimento deve existir no mês.
                         effectiveDate.setDate(card.due);
                     }
                 }
@@ -79,14 +94,14 @@ const App = {
             let originLabel = t.method === 'credit' ? 'Cartão' : 'Conta';
             
             if (t.type === 'income' && t.use5thDay) { 
-                displayNote = '5º Dia Útil'; 
+                displayNote = '5º Dia Útil';
             }
             
             if (t.method === 'credit' && t.cardId) {
                 const card = Store.cards.find(c => c.id == t.cardId);
                 if (card) {
-                    originLabel = card.name; 
-                    const originalDate = new Date(t.date + 'T00:00:00');
+                    originLabel = card.name;
+                    const originalDate = DateUtils.parseLocal(t.date);
                     displayNote = `Compra: ${originalDate.toLocaleDateString('pt-BR')}`;
                 }
             }
@@ -126,6 +141,7 @@ const App = {
     },
 
     updateSidebarBalance() {
+        // Nota: Idealmente usaria Money.js aqui também, mas mantive simples para este arquivo
         const total = this.processedTransactions
             .filter(t => t.status === 'paid')
             .reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
@@ -136,8 +152,6 @@ const App = {
         }
     },
 
-    // --- AÇÕES DO USUÁRIO ---
-    
     async addCategoryFromConfig() {
         const nameEl = document.getElementById('cat-manage-name');
         const typeEl = document.getElementById('cat-manage-type');
@@ -163,29 +177,24 @@ const App = {
         }
     },
 
-    // --- TRANSAÇÕES (EDIÇÃO CORRIGIDA) ---
     openTransactionModal(editId = null) {
         Modal.open('transaction');
-        // Preenche selects
         const cardSelect = document.getElementById('t-card-id');
         cardSelect.innerHTML = Store.cards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
         const catList = document.getElementById('category-suggestions');
         catList.innerHTML = Store.categories.map(cat => `<option value="${cat.name}">`).join('');
-
+        
         if(editId) {
             const t = Store.transactions.find(x => x.id === editId);
             document.getElementById('modal-title').innerText = "Editar Transação";
             document.getElementById('t-id').value = t.id;
-            // Correção: Remove o sufixo de parcelas na descrição para não acumular
             document.getElementById('t-desc').value = t.desc.replace(/\s\(\d+\/\d+\)$/, '');
             document.getElementById('t-amount').value = t.amount;
             document.getElementById('t-date').value = t.date;
             document.getElementById('t-category').value = t.category || '';
             document.getElementById('t-method').value = t.method;
             if(t.cardId) cardSelect.value = t.cardId;
-            // Recupera estado do checkbox 5º Dia Útil
             document.getElementById('t-dia-util').checked = t.use5thDay;
-            // Define tipo visualmente
             this.setModalType(t.type);
         } else {
             document.getElementById('modal-title').innerText = "Nova Transação";
@@ -193,12 +202,9 @@ const App = {
             document.getElementById('t-desc').value = "";
             document.getElementById('t-amount').value = "";
             
-            // Data Hoje Local
-            const today = new Date();
-            const y = today.getFullYear();
-            const m = String(today.getMonth() + 1).padStart(2, '0');
-            const d = String(today.getDate()).padStart(2, '0');
-            document.getElementById('t-date').value = `${y}-${m}-${d}`;
+            // Data Hoje Local (Corrigida)
+            document.getElementById('t-date').value = DateUtils.toIso(new Date());
+            
             document.getElementById('t-category').value = "";
             document.getElementById('t-repeat').value = "1";
             this.setModalType('expense');
@@ -254,29 +260,31 @@ const App = {
             const category = document.getElementById('t-category').value.trim();
             const type = document.getElementById('modal-transaction').dataset.selectedType || 'expense';
             const interestRate = document.getElementById('t-is-financing')?.checked ? parseFloat(document.getElementById('t-interest').value) : null;
-
+            
             if (!desc || isNaN(amount) || !dateVal) throw new Error("Preencha campos obrigatórios");
             if (category && !Store.categories.some(c => c.name === category)) { 
                 await Store.addCategory(category);
                 this.populateCategoryFilter(); 
             }
 
-            // Helper para calcular data efetiva no momento do salvamento (Persistência)
+            // Helper de data efetiva usando DateUtils
             const calcEffectiveDate = (dateStr, isCredit, cId, is5th) => {
-                let d = new Date(dateStr + 'T00:00:00');
+                let d = DateUtils.parseLocal(dateStr);
+                
                 if (is5th) {
-                     d.setDate(calculate5thBusinessDay(d.getFullYear(), d.getMonth()));
+                     const d5 = DateUtils.get5thBusinessDay(d.getFullYear(), d.getMonth());
+                     d.setDate(d5);
                 } else if (isCredit && cId) {
                     const card = Store.cards.find(c => c.id == cId);
                     if(card) {
-                        const originalDate = new Date(dateStr + 'T00:00:00');
-                        d.setDate(1);
+                        const originalDate = DateUtils.parseLocal(dateStr);
+                        d.setDate(1); // Reset
                         if (originalDate.getDate() >= card.closing) d.setMonth(d.getMonth() + 1);
                         if (card.due < card.closing) d.setMonth(d.getMonth() + 1);
                         d.setDate(card.due);
                     }
                 }
-                return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+                return DateUtils.toIso(d);
             };
 
             const baseT = { 
@@ -286,22 +294,25 @@ const App = {
                 category: category||null, 
                 interest_rate: interestRate 
             };
+            
             if(id) {
                 const effDate = calcEffectiveDate(dateVal, method==='credit', cardId, (type==='income' && use5thDay));
                 await Store.saveTransaction({ id: parseInt(id), ...baseT, desc, date: dateVal, checked: false, effective_date: effDate });
             } else {
-                const [y, m, d] = dateVal.split('-').map(Number);
-                let startDate = new Date(y, m - 1, d);
-                // Gera ID único para grupo de parcelas (apenas se houver múltiplas)
+                // Parse Local para inicio
+                let startDate = DateUtils.parseLocal(dateVal);
+                
                 const groupId = repeatCount > 1 ? `${Date.now()}_${Math.random().toString(36).substr(2)}` : null;
                 const updates = [];
                 for (let i = 0; i < repeatCount; i++) {
-                    let nextDate = addMonthsPreservingDay(startDate, i);
-                    const isoDate = `${nextDate.getFullYear()}-${String(nextDate.getMonth()+1).padStart(2,'0')}-${String(nextDate.getDate()).padStart(2,'0')}`;
+                    // Adição Segura de Meses (DateUtils)
+                    let nextDate = DateUtils.addMonths(startDate, i);
+                    const isoDate = DateUtils.toIso(nextDate);
                     
                     const effDate = calcEffectiveDate(isoDate, method==='credit', cardId, (type==='income' && use5thDay));
                     let finalDesc = desc;
                     if(repeatCount > 1) finalDesc = `${desc} (${i+1}/${repeatCount})`;
+                    
                     updates.push(Store.saveTransaction({ 
                         ...baseT, 
                         desc: finalDesc,
@@ -323,7 +334,6 @@ const App = {
         }
     },
 
-    // --- OUTROS CADASTROS ---
     async addCard() { 
         const n = document.getElementById('c-name').value;
         if(!n) return; 
@@ -356,12 +366,10 @@ const App = {
         });
         descEl.value = ''; amountEl.value = '';
         if(btn) { btn.disabled = true; btn.classList.add('bg-slate-300'); btn.classList.remove('bg-emerald-600'); }
-        
         if(window.CadastrosView) window.CadastrosView.updateRecurringListOnly(Store, this);
         descEl.focus();
     },
 
-    // --- AÇÕES DE LISTAGEM ---
     toggleStatus(id) { 
         const t = Store.transactions.find(x => x.id === id);
         if(t) { 
@@ -382,7 +390,6 @@ const App = {
         } 
     },
 
-    // --- DETALHES DO CARTÃO (BAIXA COMPLETA CORRIGIDA) ---
     viewCardDetails(id, name) {
         const m = this.currentDate.getMonth(), y = this.currentDate.getFullYear();
         const f = document.getElementById('category-filter')?.value || '';
@@ -396,7 +403,6 @@ const App = {
         this.currentCardTransactions = txs; 
         this.currentCardId = id;
         
-        // Calcula previsão da próxima fatura
         const nextDate = new Date(y, m + 1, 1);
         const nm = nextDate.getMonth();
         const ny = nextDate.getFullYear();
@@ -431,18 +437,16 @@ const App = {
     
     async payCardInvoice() { 
         if(!confirm("Pagar todas as pendências desta fatura?")) return;
-        
-        // Opção de gerar lançamento na conta corrente
         const pendingTxs = this.currentCardTransactions.filter(t => t.status === 'pending');
         const totalToPay = pendingTxs.reduce((a,b) => a + b.amount, 0);
 
-        if(totalToPay > 0 && confirm(`Deseja lançar uma despesa de R$ ${this.fmt(totalToPay)} na Conta Corrente referente a este pagamento?`)) {
+        if(totalToPay > 0 && confirm(`Deseja lançar uma despesa de R$ ${this.fmt(totalToPay)} na Conta Corrente?`)) {
              const cardName = Store.cards.find(c => c.id == this.currentCardId)?.name || 'Cartão';
              await Store.saveTransaction({
                  id: Date.now(),
                  desc: `Pagamento Fatura ${cardName}`,
                  amount: totalToPay,
-                 date: new Date().toISOString().split('T')[0], // Hoje
+                 date: DateUtils.toIso(new Date()),
                  method: 'debit',
                  status: 'paid',
                  type: 'expense',
@@ -476,7 +480,6 @@ const App = {
         }
     },
 
-    // --- FUNÇÕES DO CONSELHEIRO/ANÁLISE ---
     calibrateInterest(groupId, totalFuture, count) {
         Modal.close();
         const modal = document.getElementById('modal-calibrate');
@@ -484,7 +487,6 @@ const App = {
         if(modal && overlay) {
             overlay.classList.remove('hidden');
             modal.classList.remove('hidden');
-            
             document.getElementById('calib-group-id').value = groupId;
             document.getElementById('calib-total').value = totalFuture;
             document.getElementById('calib-count').value = count;
@@ -498,8 +500,8 @@ const App = {
         const totalFuture = parseFloat(document.getElementById('calib-total').value);
         const count = parseInt(document.getElementById('calib-count').value);
         const pv = parseFloat(document.getElementById('calib-value').value);
-        if (!pv || pv >= totalFuture) return alert("Valor inválido (deve ser menor que o total).");
-        // Fórmula aproximada de juros compostos reversa
+        if (!pv || pv >= totalFuture) return alert("Valor inválido.");
+        
         const avgN = count / 2;
         const monthlyRate = (Math.pow(totalFuture / pv, 1/avgN) - 1) * 100;
         
@@ -535,7 +537,6 @@ const App = {
         if(el) el.innerText = val; 
     },
     
-    // --- BUSCA E LISTAGEM ---
     renderList() {
         if (this.currentView === 'lancamentos' && window.LancamentosView) {
              const m = this.currentDate.getMonth(), y = this.currentDate.getFullYear();
@@ -558,26 +559,20 @@ const App = {
     }
 };
 
-// --- BINDINGS GLOBAIS ---
 window.Store = Store;
 window.Modal = Modal;
 window.DataMgr = DataMgr;
 window.App = App;
 
-// Inicialização
 window.onload = () => {
     App.init();
-    // Configura listeners do Modal de Transação
     const btnNew = document.querySelector('button[onclick="Modal.open(\'transaction\')"]');
     if(btnNew) {
-        // Substitui o comportamento padrão para preparar o form corretamente
         btnNew.onclick = (e) => {
             e.preventDefault();
             App.openTransactionModal(); 
         };
     }
-    
-    // Listeners de tipo (Entrada/Saída)
     document.getElementById('btn-type-in')?.addEventListener('click', () => App.setModalType('income'));
     document.getElementById('btn-type-out')?.addEventListener('click', () => App.setModalType('expense'));
     document.getElementById('t-method')?.addEventListener('change', () => App.toggleCardSelect());

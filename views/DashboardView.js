@@ -1,43 +1,69 @@
+import Money from '../utils/Money.js';
+
 export default class DashboardView {
   static render(container, { store, app }) {
+    if (!container) return;
+
     const m = app.currentDate.getMonth();
     const y = app.currentDate.getFullYear();
     const today = new Date();
     today.setHours(0,0,0,0);
 
+    // Filtra transações do mês
     const monthTrans = app.processedTransactions.filter(t => 
         t.effectiveDate.getMonth() === m && 
         t.effectiveDate.getFullYear() === y
     );
 
-    const incReal = monthTrans.filter(t => t.type === 'income' && t.status === 'paid').reduce((a, t) => a + t.amount, 0);
-    const incPend = monthTrans.filter(t => t.type === 'income' && t.status === 'pending').reduce((a, t) => a + t.amount, 0);
-    const expReal = monthTrans.filter(t => t.type === 'expense' && t.status === 'paid').reduce((a, t) => a + t.amount, 0);
-    const expPend = monthTrans.filter(t => t.type === 'expense' && t.status === 'pending').reduce((a, t) => a + t.amount, 0);
-    const totalInc = incReal + incPend;
-    const totalExp = expReal + expPend;
-    const projBalance = totalInc - totalExp;
+    // CÁLCULOS COM MONEY.JS (Números Inteiros)
+    const incReal = monthTrans
+        .filter(t => t.type === 'income' && t.status === 'paid')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
 
-    const allPaidInc = app.processedTransactions.filter(t => t.status === 'paid' && t.type === 'income').reduce((a,t)=>a+t.amount,0);
-    const allPaidExp = app.processedTransactions.filter(t => t.status === 'paid' && t.type === 'expense').reduce((a,t)=>a+t.amount,0);
-    const currentCash = allPaidInc - allPaidExp;
-    const freeBalance = currentCash - expPend;
+    const incPend = monthTrans
+        .filter(t => t.type === 'income' && t.status === 'pending')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
 
-    app.updateSafe('kpi-income', app.fmt(totalInc));
-    app.updateSafe('kpi-inc-real', app.fmt(incReal));
-    app.updateSafe('kpi-inc-pend', app.fmt(incPend));
-    app.updateSafe('kpi-expense', app.fmt(totalExp));
-    app.updateSafe('kpi-exp-real', app.fmt(expReal));
-    app.updateSafe('kpi-exp-pend', app.fmt(expPend));
-    app.updateSafe('kpi-projected', app.fmt(projBalance));
-    app.updateSafe('kpi-free-balance', app.fmt(freeBalance));
-    app.updateSafe('kpi-current-cash', app.fmt(currentCash));
-    app.updateSafe('kpi-reserve', '- ' + app.fmt(expPend));
+    const expReal = monthTrans
+        .filter(t => t.type === 'expense' && t.status === 'paid')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
+
+    const expPend = monthTrans
+        .filter(t => t.type === 'expense' && t.status === 'pending')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
+
+    const totalInc = Money.add(incReal, incPend);
+    const totalExp = Money.add(expReal, expPend);
+    const projBalance = Money.subtract(totalInc, totalExp);
+
+    // Saldo Total Acumulado (Patrimônio)
+    const allPaidInc = app.processedTransactions
+        .filter(t => t.status === 'paid' && t.type === 'income')
+        .reduce((a,t) => Money.add(a, t.amount), 0);
+        
+    const allPaidExp = app.processedTransactions
+        .filter(t => t.status === 'paid' && t.type === 'expense')
+        .reduce((a,t) => Money.add(a, t.amount), 0);
+
+    const currentCash = Money.subtract(allPaidInc, allPaidExp);
+    const freeBalance = Money.subtract(currentCash, expPend);
+
+    // Atualização da UI
+    app.updateSafe('kpi-income', Money.format(totalInc));
+    app.updateSafe('kpi-inc-real', Money.format(incReal));
+    app.updateSafe('kpi-inc-pend', Money.format(incPend));
+    app.updateSafe('kpi-expense', Money.format(totalExp));
+    app.updateSafe('kpi-exp-real', Money.format(expReal));
+    app.updateSafe('kpi-exp-pend', Money.format(expPend));
+    app.updateSafe('kpi-projected', Money.format(projBalance));
+    app.updateSafe('kpi-free-balance', Money.format(freeBalance));
+    app.updateSafe('kpi-current-cash', Money.format(currentCash));
+    app.updateSafe('kpi-reserve', '- ' + Money.format(expPend));
 
     // Injeção do HTML do template
     container.innerHTML = document.getElementById('view-dashboard').innerHTML;
     
-    // Adiciona container para o novo gráfico se não existir no template base
+    // Injeção do Gráfico de Patrimônio (se não existir)
     const chartsGrid = container.querySelector('.grid.grid-cols-1.lg\\:grid-cols-2');
     if(chartsGrid && !document.getElementById('patrimonyChart')) {
         const newCard = document.createElement('div');
@@ -46,17 +72,21 @@ export default class DashboardView {
             <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2"><i class="fas fa-chart-line text-indigo-500"></i> Evolução Patrimonial (6 Meses)</h3>
             <div class="h-64"><canvas id="patrimonyChart"></canvas></div>
         `;
-        chartsGrid.parentNode.insertBefore(newCard, chartsGrid.nextSibling);
+        if(chartsGrid.nextSibling) {
+            chartsGrid.parentNode.insertBefore(newCard, chartsGrid.nextSibling);
+        } else {
+            chartsGrid.parentNode.appendChild(newCard);
+        }
     }
 
-    // Sincronização para evitar quadros em branco
+    // Renderização dos componentes gráficos
     setTimeout(() => {
         this.renderMainChart(m, y, today, app, currentCash);
         this.renderCategoryChart(monthTrans, store, app);
         this.renderPatrimonyChart(m, y, app);
         this.renderBudgetProgress(monthTrans, store, app);
-        this.renderDashboardSummary(null, app); // Passa null para forçar uso dos inputs
-        this.renderAgenda(app); // CORREÇÃO: Chamada da função que faltava
+        this.renderDashboardSummary(null, app); 
+        this.renderAgenda(app);
     }, 50);
   }
 
@@ -64,7 +94,6 @@ export default class DashboardView {
       const ctx = document.getElementById('patrimonyChart');
       if (!ctx) return;
       
-      // Calcula últimos 6 meses
       const labels = [];
       const dataNet = [];
       const dataInc = [];
@@ -75,26 +104,28 @@ export default class DashboardView {
           const monthName = d.toLocaleString('pt-BR', { month: 'short' });
           labels.push(monthName);
           
-          // Filtra transações até o fim deste mês específico para saldo acumulado
           const endOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0);
           
-          // Saldo Acumulado (Patrimônio) até o momento
           let acc = 0;
           app.processedTransactions.forEach(t => {
               if(t.effectiveDate <= endOfMonth && t.status === 'paid') {
-                  acc += (t.type === 'income' ? t.amount : -t.amount);
+                  const val = t.type === 'income' ? t.amount : -t.amount;
+                  acc = Money.add(acc, val);
               }
           });
           dataNet.push(acc);
 
-          // Movimentação do Mês
           const txsMonth = app.processedTransactions.filter(t => 
               t.effectiveDate.getMonth() === d.getMonth() && 
               t.effectiveDate.getFullYear() === d.getFullYear() &&
               t.status === 'paid'
           );
-          dataInc.push(txsMonth.filter(t => t.type === 'income').reduce((a,b)=>a+b.amount,0));
-          dataExp.push(txsMonth.filter(t => t.type === 'expense').reduce((a,b)=>a+b.amount,0));
+          
+          const inc = txsMonth.filter(t => t.type === 'income').reduce((a,b)=> Money.add(a, b.amount), 0);
+          const exp = txsMonth.filter(t => t.type === 'expense').reduce((a,b)=> Money.add(a, b.amount), 0);
+          
+          dataInc.push(inc);
+          dataExp.push(exp);
       }
 
       new Chart(ctx, {
@@ -133,23 +164,12 @@ export default class DashboardView {
               maintainAspectRatio: false,
               interaction: { mode: 'index', intersect: false },
               scales: {
-                  y: { 
-                      type: 'linear', 
-                      display: true, 
-                      position: 'left',
-                      grid: { display: false }
-                  },
-                  y1: { 
-                      type: 'linear', 
-                      display: true, 
-                      position: 'right', 
-                      grid: { color: '#f1f5f9' },
-                      ticks: { display: false } // Oculta valores do eixo secundário para limpar visual
-                  },
+                  y: { type: 'linear', display: true, position: 'left', grid: { display: false } },
+                  y1: { type: 'linear', display: true, position: 'right', grid: { color: '#f1f5f9' }, ticks: { display: false } },
                   x: { grid: { display: false } }
               },
               plugins: {
-                  tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${app.fmt(c.raw)}` } }
+                  tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${Money.format(c.raw)}` } }
               }
           }
       });
@@ -167,16 +187,18 @@ export default class DashboardView {
     const dataReal = [];
     const dataProj = [];
     const startOfMonth = new Date(y, m, 1);
+    
     let saldoInicialReal = 0;
     let saldoInicialProj = 0;
 
     app.processedTransactions.forEach(t => {
         if (t.effectiveDate < startOfMonth) {
             const val = (t.type === 'income' ? t.amount : -t.amount);
-            saldoInicialProj += val;
-            if (t.status === 'paid') saldoInicialReal += val;
+            saldoInicialProj = Money.add(saldoInicialProj, val);
+            if (t.status === 'paid') saldoInicialReal = Money.add(saldoInicialReal, val);
         }
     });
+
     let accReal = saldoInicialReal;
     let accProj = saldoInicialProj;
 
@@ -187,15 +209,19 @@ export default class DashboardView {
             t.effectiveDate.getMonth() === m && 
             t.effectiveDate.getFullYear() === y
         );
+        
         let deltaReal = 0;
         let deltaProj = 0;
+        
         txsDia.forEach(t => {
             const val = (t.type === 'income' ? t.amount : -t.amount);
-            deltaProj += val;
-            if (t.status === 'paid') deltaReal += val;
+            deltaProj = Money.add(deltaProj, val);
+            if (t.status === 'paid') deltaReal = Money.add(deltaReal, val);
         });
-        accProj += deltaProj;
-        accReal += deltaReal;
+
+        accProj = Money.add(accProj, deltaProj);
+        accReal = Money.add(accReal, deltaReal);
+        
         dataProj.push(accProj);
         dataReal.push(accReal);
     }
@@ -214,7 +240,7 @@ export default class DashboardView {
             interaction: { mode: 'index', intersect: false },
             plugins: { 
                 legend: { position: 'bottom' },
-                tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${app.fmt(c.raw)}` } } 
+                tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${Money.format(c.raw)}` } } 
             },
             scales: { 
                 y: { beginAtZero: false, grid: { color: '#f1f5f9' }, ticks: { callback: (v) => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumSignificantDigits:3}) } }, 
@@ -227,7 +253,6 @@ export default class DashboardView {
   static renderCategoryChart(monthTrans, store, app) {
     const containerCanvas = document.getElementById('categoryChart');
     if(!containerCanvas) return;
-    
     if(window.categoryChartInstance) {
         window.categoryChartInstance.destroy();
         window.categoryChartInstance = null;
@@ -239,7 +264,7 @@ export default class DashboardView {
     const dataObj = {};
     expenses.forEach(t => {
         const cat = t.category || 'Outros';
-        dataObj[cat] = (dataObj[cat] || 0) + t.amount;
+        dataObj[cat] = Money.add((dataObj[cat] || 0), t.amount);
     });
 
     window.categoryChartInstance = new Chart(containerCanvas, {
@@ -265,22 +290,27 @@ export default class DashboardView {
   static renderBudgetProgress(monthTrans, store, app) {
     const container = document.getElementById('budget-progress-container');
     if(!container) return;
+
     const expenses = monthTrans.filter(t => t.type === 'expense');
     const hasBudgets = store.categories.some(c => c.budget_limit > 0);
-
     if (expenses.length === 0 && !hasBudgets) {
         container.innerHTML = `<div class="col-span-full text-center text-slate-400 py-8">Sem orçamento definido.</div>`;
         return;
     }
 
     const catPerf = store.categories.map(c => {
-        const spent = expenses.filter(t => t.category === c.name).reduce((a, b) => a + b.amount, 0);
-        return { ...c, spent, diff: spent - (c.budget_limit || 0) };
+        const spent = expenses
+            .filter(t => t.category === c.name)
+            .reduce((a, b) => Money.add(a, b.amount), 0);
+            
+        return { ...c, spent, diff: Money.subtract(spent, (c.budget_limit || 0)) };
     }).filter(c => c.spent > 0 || c.budget_limit > 0);
+    
     catPerf.sort((a, b) => b.diff - a.diff);
 
     let html = `<div class="overflow-x-auto w-full"><table class="w-full text-xs text-left">
         <thead><tr class="bg-slate-50 text-slate-500 border-b"><th class="p-3">Categoria</th><th class="p-3 text-right">Meta</th><th class="p-3 text-right">Gasto</th><th class="p-3 text-center">Status</th></tr></thead><tbody>`;
+    
     catPerf.forEach(c => {
         let status = 'OK', style = 'bg-emerald-100 text-emerald-700';
         if (c.budget_limit === 0) { status = 'Livre'; style = 'bg-slate-100 text-slate-600'; }
@@ -291,8 +321,8 @@ export default class DashboardView {
             <td class="p-3 font-bold text-slate-700 flex items-center gap-2">
                 <div class="w-2 h-2 rounded-full" style="background:${c.color}"></div> ${c.name}
             </td>
-            <td class="p-3 text-right text-slate-500">${c.budget_limit ? app.fmt(c.budget_limit) : '-'}</td>
-            <td class="p-3 text-right font-bold text-slate-800">${app.fmt(c.spent)}</td>
+            <td class="p-3 text-right text-slate-500">${c.budget_limit ? Money.format(c.budget_limit) : '-'}</td>
+            <td class="p-3 text-right font-bold text-slate-800">${Money.format(c.spent)}</td>
             <td class="p-3 text-center"><span class="px-2 py-1 rounded ${style} text-[10px] uppercase font-bold">${status}</span></td>
         </tr>`;
     });
@@ -304,7 +334,6 @@ export default class DashboardView {
     const tbody = document.getElementById('dashboard-summary-table');
     if(!tbody) return;
 
-    // Configuração de Datas (Default: Mês Atual)
     const startEl = document.getElementById('summary-start');
     const endEl = document.getElementById('summary-end');
     const btnFilter = document.getElementById('btn-filter-summary');
@@ -321,36 +350,31 @@ export default class DashboardView {
         endEl.value = `${y}-${m}-${lastDay}`;
     }
 
-    // Reatacha evento (necessário pois o innerHTML do pai foi resetado)
     if(btnFilter) btnFilter.onclick = () => this.renderDashboardSummary(null, app);
-
+    
     const startDate = new Date(startEl.value + 'T00:00:00');
     const endDate = new Date(endEl.value + 'T23:59:59');
 
-    // 1. Calcular Saldo Anterior (Tudo pago antes do inicio)
     let previousBalance = 0;
     const txsInRange = [];
 
     app.processedTransactions.forEach(t => {
-        // Para saldo anterior, consideramos apenas o que foi efetivamente pago/realizado
         if (t.effectiveDate < startDate) {
             if (t.status === 'paid') {
-                previousBalance += (t.type === 'income' ? t.amount : -t.amount);
+                const val = (t.type === 'income' ? t.amount : -t.amount);
+                previousBalance = Money.add(previousBalance, val);
             }
         } else if (t.effectiveDate <= endDate) {
-            // EXTRATO REALIZADO: Apenas o que foi efetivamente pago/recebido
             if (t.status === 'paid') txsInRange.push(t);
         }
     });
-
     txsInRange.sort((a,b) => a.effectiveDate - b.effectiveDate);
 
-    // 2. Renderizar Tabela
     let html = `<tr class="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
         <td colspan="5" class="p-3 font-bold text-right uppercase tracking-wider">Saldo Anterior (Realizado):</td>
-        <td class="p-3 font-bold text-right text-slate-700">${app.fmt(previousBalance)}</td>
+        <td class="p-3 font-bold text-right text-slate-700">${Money.format(previousBalance)}</td>
     </tr>`;
-
+    
     let runningBalance = previousBalance;
     let totalIn = 0;
     let totalOut = 0;
@@ -361,10 +385,12 @@ export default class DashboardView {
         txsInRange.forEach(t => {
             const val = t.amount;
             const isInc = t.type === 'income';
-            if(isInc) totalIn += val; else totalOut += val;
             
-            // Atualiza saldo corrente (considerando projeção se pendente)
-            runningBalance += (isInc ? val : -val);
+            if(isInc) totalIn = Money.add(totalIn, val);
+            else totalOut = Money.add(totalOut, val);
+            
+            const movement = isInc ? val : -val;
+            runningBalance = Money.add(runningBalance, movement);
             
             const statusColor = t.status === 'paid' ? 'text-slate-700' : 'text-slate-400 italic';
 
@@ -372,37 +398,32 @@ export default class DashboardView {
                 <td class="p-3 font-bold text-slate-600 text-xs">${t.effectiveDate.toLocaleDateString('pt-BR')}</td>
                 <td class="p-3 font-bold ${statusColor} text-xs">${t.desc} ${t.status==='pending'?'(Pend.)':''}</td>
                 <td class="p-3 text-xs text-slate-500"><span class="bg-slate-100 px-2 py-1 rounded text-[10px] uppercase font-bold">${t.category||'-'}</span></td>
-                <td class="p-3 text-right text-emerald-600 font-bold text-xs">${isInc ? app.fmt(val) : '-'}</td>
-                <td class="p-3 text-right text-rose-600 font-bold text-xs">${!isInc ? app.fmt(val) : '-'}</td>
-                <td class="p-3 text-right font-black text-xs ${runningBalance >= 0 ? 'text-indigo-600' : 'text-rose-600'}">${app.fmt(runningBalance)}</td>
+                <td class="p-3 text-right text-emerald-600 font-bold text-xs">${isInc ? Money.format(val) : '-'}</td>
+                <td class="p-3 text-right text-rose-600 font-bold text-xs">${!isInc ? Money.format(val) : '-'}</td>
+                <td class="p-3 text-right font-black text-xs ${runningBalance >= 0 ? 'text-indigo-600' : 'text-rose-600'}">${Money.format(runningBalance)}</td>
             </tr>`;
         });
     }
 
-    // Linha de Totais
-    const result = totalIn - totalOut;
     html += `<tr class="bg-indigo-50 border-t-2 border-indigo-100">
         <td colspan="3" class="p-3 font-black text-indigo-900 text-right text-xs uppercase">Totais do Período:</td>
-        <td class="p-3 text-right font-bold text-emerald-700 text-xs">${app.fmt(totalIn)}</td>
-        <td class="p-3 text-right font-bold text-rose-700 text-xs">${app.fmt(totalOut)}</td>
-        <td class="p-3 text-right font-black text-indigo-900 text-xs">${app.fmt(runningBalance)}</td>
+        <td class="p-3 text-right font-bold text-emerald-700 text-xs">${Money.format(totalIn)}</td>
+        <td class="p-3 text-right font-bold text-rose-700 text-xs">${Money.format(totalOut)}</td>
+        <td class="p-3 text-right font-black text-indigo-900 text-xs">${Money.format(runningBalance)}</td>
     </tr>`;
-    
     tbody.innerHTML = html;
   }
 
   static renderAgenda(app) {
     const container = document.getElementById('dashboard-agenda');
     if(!container) return;
-
+    
     const today = new Date();
     today.setHours(0,0,0,0);
-
     const limitDate = new Date(today);
     limitDate.setDate(limitDate.getDate() + 30);
 
-    // 1. Separar o que é cartão do que é avulso
-    const cardInvoices = {}; 
+    const cardInvoices = {};
     const otherItems = [];
 
     app.processedTransactions.forEach(t => {
@@ -410,13 +431,12 @@ export default class DashboardView {
         if (t.effectiveDate > limitDate) return;
 
         if (t.method === 'credit' && t.cardId) {
-            // Agrupa faturas de cartão pela data de vencimento (effectiveDate)
             const dateKey = t.effectiveDate.getTime(); 
             const key = `${t.cardId}_${dateKey}`;
             
             if (!cardInvoices[key]) {
                 cardInvoices[key] = {
-                    id: `invoice_${key}`, // ID sintético para o front
+                    id: `invoice_${key}`,
                     amount: 0,
                     effectiveDate: t.effectiveDate,
                     cardId: t.cardId,
@@ -424,14 +444,12 @@ export default class DashboardView {
                     isInvoice: true
                 };
             }
-            cardInvoices[key].amount += t.amount;
+            cardInvoices[key].amount = Money.add(cardInvoices[key].amount, t.amount);
         } else {
-            // Itens normais (Salário, Luz, Investimento...)
             otherItems.push(t);
         }
     });
 
-    // 2. Converter mapa de faturas em lista e buscar nomes
     const invoicesList = Object.values(cardInvoices).map(inv => {
         const card = window.Store.cards.find(c => c.id == inv.cardId);
         return {
@@ -441,7 +459,6 @@ export default class DashboardView {
         };
     });
 
-    // 3. Unificar e Ordenar
     const pending = [...otherItems, ...invoicesList].sort((a,b) => a.effectiveDate - b.effectiveDate);
 
     if(pending.length === 0) {
@@ -453,7 +470,6 @@ export default class DashboardView {
         const isLate = t.effectiveDate < today;
         const dateStr = t.effectiveDate.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'});
         
-        // Se for fatura, abre detalhes do cartão. Se for normal, abre edição.
         let clickAction = `App.openTransactionModal(${t.id})`;
         if (t.isInvoice) {
              const card = window.Store.cards.find(c => c.id == t.cardId);
@@ -474,7 +490,7 @@ export default class DashboardView {
                 </div>
             </div>
             <span class="font-black text-sm ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'} whitespace-nowrap">
-                ${app.fmt(t.amount)}
+                ${Money.format(t.amount)}
             </span>
         </div>`;
     }).join('');

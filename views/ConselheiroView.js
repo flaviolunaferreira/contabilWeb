@@ -1,4 +1,5 @@
-// View Conselheiro
+import Money from '../utils/Money.js';
+
 export default class ConselheiroView {
   static render(container, {store, app}) {
     if (!container) return;
@@ -9,24 +10,24 @@ export default class ConselheiroView {
     const m = app.currentDate.getMonth();
     const y = app.currentDate.getFullYear();
     
-    // --- DADOS BÁSICOS ---
     const monthTrans = app.processedTransactions.filter(t => 
         t.effectiveDate.getMonth() === m && 
         t.effectiveDate.getFullYear() === y
     );
+    
+    const totalIncome = monthTrans
+        .filter(t => t.type === 'income')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
 
-    const totalIncome = monthTrans.filter(t => t.type === 'income').reduce((a, t) => a + t.amount, 0);
-    
-    // --- 1. REGRA DE ENDIVIDAMENTO (Cartão vs Renda) ---
-    const cardExpenses = monthTrans.filter(t => t.method === 'credit').reduce((a, t) => a + t.amount, 0);
+    const cardExpenses = monthTrans
+        .filter(t => t.method === 'credit')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
+        
     const debtRatio = totalIncome > 0 ? (cardExpenses / totalIncome) * 100 : 0;
-    
-    // --- 2. REGRA DE SOBREVIVÊNCIA (Reserva) ---
-    // Custo de Vida Médio (Últimos 3 meses)
+
     let totalExpenses3Months = 0;
     let monthsCount = 0;
     
-    // Itera 0, 1, 2 (Mês atual e 2 anteriores)
     for (let i = 0; i < 3; i++) {
         const d = new Date(y, m - i, 1);
         const txs = app.processedTransactions.filter(t => 
@@ -35,27 +36,32 @@ export default class ConselheiroView {
             t.type === 'expense'
         );
         if (txs.length > 0) {
-            totalExpenses3Months += txs.reduce((a, t) => a + t.amount, 0);
+            const monthlySum = txs.reduce((a, t) => Money.add(a, t.amount), 0);
+            totalExpenses3Months = Money.add(totalExpenses3Months, monthlySum);
             monthsCount++;
         }
     }
     const monthlyCost = monthsCount > 0 ? totalExpenses3Months / monthsCount : 0;
     
-    // Patrimônio Líquido (Saldo Acumulado Real)
-    const allPaidInc = app.processedTransactions.filter(t => t.status === 'paid' && t.type === 'income').reduce((a,t)=>a+t.amount,0);
-    const allPaidExp = app.processedTransactions.filter(t => t.status === 'paid' && t.type === 'expense').reduce((a,t)=>a+t.amount,0);
-    const currentCash = allPaidInc - allPaidExp;
-    
+    const allPaidInc = app.processedTransactions
+        .filter(t => t.status === 'paid' && t.type === 'income')
+        .reduce((a,t) => Money.add(a, t.amount), 0);
+        
+    const allPaidExp = app.processedTransactions
+        .filter(t => t.status === 'paid' && t.type === 'expense')
+        .reduce((a,t) => Money.add(a, t.amount), 0);
+        
+    const currentCash = Money.subtract(allPaidInc, allPaidExp);
     const survivalMonths = monthlyCost > 0 ? currentCash / monthlyCost : 0;
 
-    // --- 3. REGRA DE FLUXO DE CAIXA (Sobra Livre) ---
-    const totalExp = monthTrans.filter(t => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
-    const projBalance = totalIncome - totalExp;
+    const totalExp = monthTrans
+        .filter(t => t.type === 'expense')
+        .reduce((a, t) => Money.add(a, t.amount), 0);
+        
+    const projBalance = Money.subtract(totalIncome, totalExp);
 
-    // --- GERAÇÃO DO HTML ---
     let html = '<div class="animate-fade-in-up space-y-6">';
 
-    // CARD 1: ENDIVIDAMENTO
     if (debtRatio > 40) {
         html += `
         <div class="glass-card p-6 border-l-4 border-rose-500 bg-rose-50/30">
@@ -66,7 +72,7 @@ export default class ConselheiroView {
                 <div>
                     <h3 class="font-black text-rose-700 text-lg">Alerta de Bola de Neve</h3>
                     <p class="text-sm text-slate-600 mt-1">
-                        Suas faturas de cartão somam <b>${app.fmt(cardExpenses)}</b>, o que representa <b>${debtRatio.toFixed(1)}%</b> da sua renda mensal.
+                        Suas faturas de cartão somam <b>${Money.format(cardExpenses)}</b>, o que representa <b>${debtRatio.toFixed(1)}%</b> da sua renda mensal.
                     </p>
                     <p class="text-sm font-bold text-rose-600 mt-2">
                         <i class="fas fa-exclamation-circle"></i> Pare de usar o cartão imediatamente. Você comprometeu quase metade da sua renda futura.
@@ -91,7 +97,6 @@ export default class ConselheiroView {
         </div>`;
     }
 
-    // CARD 2: SOBREVIVÊNCIA
     let survColor = 'amber';
     let survIcon = 'fa-shield-alt';
     let survMsg = `Você tem uma reserva de segurança para <b>${survivalMonths.toFixed(1)} meses</b>. O ideal é buscar pelo menos 6 meses.`;
@@ -115,8 +120,8 @@ export default class ConselheiroView {
             <div>
                 <h3 class="font-black text-${survColor}-700 text-lg">Reserva de Sobrevivência</h3>
                 <p class="text-sm text-slate-600 mt-1">
-                    Custo de Vida Médio: <b>${app.fmt(monthlyCost)}</b> <br>
-                    Patrimônio Líquido: <b>${app.fmt(currentCash)}</b>
+                    Custo de Vida Médio: <b>${Money.format(monthlyCost)}</b> <br>
+                    Patrimônio Líquido: <b>${Money.format(currentCash)}</b>
                 </p>
                 <p class="text-sm font-bold text-${survColor}-600 mt-2">
                     ${survMsg}
@@ -125,15 +130,16 @@ export default class ConselheiroView {
         </div>
     </div>`;
 
-    // CARD 3: FLUXO DE CAIXA
     if (projBalance < 0) {
         const variableCats = store.categories.filter(c => c.type === 'variable').map(c => c.name);
         const expensesByCat = {};
         
-        monthTrans.filter(t => t.type === 'expense' && variableCats.includes(t.category)).forEach(t => {
-            expensesByCat[t.category] = (expensesByCat[t.category] || 0) + t.amount;
-        });
-
+        monthTrans
+            .filter(t => t.type === 'expense' && variableCats.includes(t.category))
+            .forEach(t => {
+                expensesByCat[t.category] = Money.add((expensesByCat[t.category] || 0), t.amount);
+            });
+            
         const sortedCats = Object.entries(expensesByCat).sort((a, b) => b[1] - a[1]).slice(0, 3);
         
         let suggestionHtml = '';
@@ -144,10 +150,10 @@ export default class ConselheiroView {
             <div class="mt-3 bg-white p-3 rounded-lg border border-slate-200">
                 <p class="text-xs font-bold text-slate-500 uppercase mb-2">Plano de Ação Sugerido:</p>
                 <ul class="text-sm text-slate-700 space-y-1">
-                    ${sortedCats.map(([cat, val]) => `<li>• <b>${cat}</b>: ${app.fmt(val)} (Cortar ${app.fmt(val * 0.2)})</li>`).join('')}
+                    ${sortedCats.map(([cat, val]) => `<li>• <b>${cat}</b>: ${Money.format(val)} (Cortar ${Money.format(val * 0.2)})</li>`).join('')}
                 </ul>
                 <p class="text-xs font-bold text-indigo-600 mt-2">
-                    💡 Se você economizar <b>${app.fmt(cutAmount)}</b> em ${topCat[0]}, já ajuda a fechar a conta!
+                    💡 Se você economizar <b>${Money.format(cutAmount)}</b> em ${topCat[0]}, já ajuda a fechar a conta!
                 </p>
             </div>`;
         }
@@ -161,7 +167,7 @@ export default class ConselheiroView {
                 <div class="w-full">
                     <h3 class="font-black text-indigo-700 text-lg">Ajuste de Fluxo de Caixa</h3>
                     <p class="text-sm text-slate-600 mt-1">
-                        Sua projeção fecha negativa em <b class="text-rose-600">${app.fmt(projBalance)}</b>.
+                        Sua projeção fecha negativa em <b class="text-rose-600">${Money.format(projBalance)}</b>.
                     </p>
                     ${suggestionHtml}
                 </div>
@@ -177,8 +183,7 @@ export default class ConselheiroView {
                 <div>
                     <h3 class="font-black text-emerald-700 text-lg">Fluxo Positivo</h3>
                     <p class="text-sm text-slate-600 mt-1">
-                        Sua projeção indica uma sobra de <b>${app.fmt(projBalance)}</b> este mês.
-                        Considere investir esse valor para aumentar sua Reserva de Sobrevivência.
+                        Sua projeção indica uma sobra de <b>${Money.format(projBalance)}</b> este mês. Considere investir esse valor para aumentar sua Reserva de Sobrevivência.
                     </p>
                 </div>
             </div>
