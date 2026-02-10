@@ -1,573 +1,583 @@
-﻿﻿﻿﻿<!DOCTYPE html>
-<html lang="pt-br">
+﻿﻿<!DOCTYPE html>
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BASA 360º Ultimate</title>
+    <title>ContabilWeb V3</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .glass-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 1.5rem; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+        .nav-item.active a { background-color: white; color: #0f172a; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .status-pill { @apply px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide; }
+        .status-paid { @apply bg-emerald-100 text-emerald-700 border border-emerald-200; }
+        .status-pending { @apply bg-amber-100 text-amber-700 border border-amber-200; }
+        .status-overdue { @apply bg-rose-100 text-rose-700 border border-rose-200; }
+    </style>
 </head>
-<body class="flex h-screen overflow-hidden">
+<body class="text-slate-600 h-screen flex overflow-hidden selection:bg-indigo-100 selection:text-indigo-700">
 
-    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col p-6 hidden md:flex shrink-0 z-20">
-        <div class="flex items-center gap-3 mb-10 px-2">
-            <div class="w-10 h-10 bg-[#006739] rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-200">
-                <i class="fas fa-university text-xl"></i>
-            </div>
-            <div>
-                <h1 class="text-lg font-black tracking-tight leading-none text-[#006739]">BASA</h1>
-                <p class="text-[10px] text-[#FDB913] font-bold uppercase tracking-widest">360º Ultimate</p>
-            </div>
-        </div>
-
-        <nav class="space-y-2 flex-1">
-            <div onclick="App.navigate('dashboard')" id="nav-dashboard" class="nav-item active p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-chart-pie w-5"></i> Dashboard
-            </div>
-            <div onclick="App.navigate('lancamentos')" id="nav-lancamentos" class="nav-item p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-list-ul w-5"></i> Lançamentos
-            </div>
-            <div onclick="App.navigate('cartoes')" id="nav-cartoes" class="nav-item p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-credit-card w-5"></i> Meus Cartões
-            </div>
-            <div onclick="App.navigate('analise')" id="nav-analise" class="nav-item p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-chart-line w-5"></i> Análise 360º
-            </div>
-            <div onclick="App.navigate('conselheiro')" id="nav-conselheiro" class="nav-item p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-brain w-5"></i> Conselheiro
-            </div>
-            <div onclick="App.navigate('cadastros')" id="nav-cadastros" class="nav-item p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-folder-open w-5"></i> Cadastros
-            </div>
-            <div onclick="App.navigate('config')" id="nav-config" class="nav-item p-4 rounded-2xl flex items-center gap-3 font-bold text-sm text-slate-500">
-                <i class="fas fa-cog w-5"></i> Ajustes & Backup
-            </div>
-        </nav>
-
-        <div class="bg-slate-900 rounded-2xl p-4 text-white mt-auto">
-            <p class="text-[10px] font-bold text-slate-400 uppercase">Saldo Livre</p>
-            <h3 id="sidebar-balance" class="text-xl font-black mt-1">R$ 0,00</h3>
-        </div>
-    </aside>
-
-    <main class="flex-1 flex flex-col overflow-hidden relative">
-        
-        <header class="min-h-20 bg-white/80 backdrop-blur-md border-b border-slate-200 flex flex-wrap items-center justify-between px-4 md:px-8 py-2 gap-2 shrink-0 z-10">
-            <div class="flex items-center gap-2 md:gap-4 overflow-x-auto w-full md:w-auto pb-2 md:pb-0">
-                <button onclick="App.changeDate(-1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center transition shrink-0"><i class="fas fa-chevron-left text-slate-400"></i></button>
-                <h2 id="header-date" class="text-lg font-extrabold text-slate-800 min-w-[140px] md:min-w-[160px] text-center capitalize truncate">--</h2>
-                <button onclick="App.changeDate(1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center transition shrink-0"><i class="fas fa-chevron-right text-slate-400"></i></button>
-                <div class="ml-2 md:ml-4 flex items-center gap-2 shrink-0">
-                    <i class="fas fa-filter text-slate-400 text-sm"></i>
-                    <select id="category-filter" onchange="App.render()" class="max-w-[120px] md:max-w-none px-2 md:px-3 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 bg-white focus:outline-none focus:border-[#006739] hover:bg-slate-50 transition">
-                        <option value="">Todas Categorias</option>
-                    </select>
+    <aside class="w-72 bg-slate-50 border-r border-slate-200 flex flex-col z-20 transition-all duration-300">
+        <div class="p-8 pb-4">
+            <div class="flex items-center gap-3 mb-8">
+                <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200">
+                    <i class="fas fa-wallet text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-black text-xl text-slate-800 tracking-tight leading-none">Contabil<span class="text-indigo-600">Web</span></h1>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Personal Finance V3</p>
                 </div>
             </div>
-            <div class="flex gap-2 w-full md:w-auto justify-end">
-                <button onclick="Modal.open('card')" class="flex-1 md:flex-none justify-center bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-2">
-                    <i class="fas fa-credit-card"></i> <span class="hidden sm:inline">Cartão</span>
-                </button>
-                <button onclick="Modal.open('transaction')" class="flex-1 md:flex-none justify-center bg-[#006739] hover:bg-[#004d2c] text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-emerald-200 transition flex items-center gap-2">
-                    <i class="fas fa-plus"></i> Novo
+            
+            <div class="glass-card p-4 mb-2 bg-white border border-slate-200">
+                <p class="text-xs font-bold text-slate-400 uppercase mb-1">Saldo Atual</p>
+                <div id="sidebar-balance" class="text-xl font-black text-slate-800 flex items-center gap-2">
+                    <div class="w-4 h-4 rounded-full border-2 border-slate-200 border-t-indigo-500 animate-spin"></div>
+                </div>
+            </div>
+        </div>
+
+        <nav class="flex-1 overflow-y-auto px-4 custom-scroll">
+            <ul class="space-y-1">
+                <li class="nav-item active group" id="nav-dashboard" onclick="App.navigate('dashboard')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-indigo-600 group-[.active]:text-white group-[.active]:shadow-indigo-200">
+                            <i class="fas fa-th-large"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Visão Geral</span>
+                    </a>
+                </li>
+                
+                <li class="nav-item group" id="nav-lancamentos" onclick="App.navigate('lancamentos')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-emerald-500 group-[.active]:text-white group-[.active]:shadow-emerald-200">
+                            <i class="fas fa-list-ul"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Lançamentos</span>
+                    </a>
+                </li>
+
+                <li class="nav-item group" id="nav-cartoes" onclick="App.navigate('cartoes')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-rose-500 group-[.active]:text-white group-[.active]:shadow-rose-200">
+                            <i class="fas fa-credit-card"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Cartões</span>
+                    </a>
+                </li>
+
+                <li class="nav-item group" id="nav-analise" onclick="App.navigate('analise')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-amber-500 group-[.active]:text-white group-[.active]:shadow-amber-200">
+                            <i class="fas fa-chart-pie"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Análise 360º</span>
+                    </a>
+                </li>
+
+                <li class="nav-item group" id="nav-conselheiro" onclick="App.navigate('conselheiro')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-cyan-500 group-[.active]:text-white group-[.active]:shadow-cyan-200">
+                            <i class="fas fa-user-md"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Conselheiro</span>
+                    </a>
+                </li>
+
+                <li class="px-4 mt-6 mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400">Módulos V3</li>
+
+                <li class="nav-item group" id="nav-orcamentos" onclick="App.navigate('orcamentos')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-indigo-50 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-indigo-600 group-[.active]:text-white group-[.active]:shadow-indigo-200">
+                            <i class="fas fa-bullseye"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-indigo-600 group-[.active]:text-slate-800">Orçamentos</span>
+                    </a>
+                </li>
+
+                <li class="nav-item group" id="nav-auditoria" onclick="App.navigate('auditoria')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-amber-50 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-amber-500 group-[.active]:text-white group-[.active]:shadow-amber-200">
+                            <i class="fas fa-history"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-amber-600 group-[.active]:text-slate-800">Auditoria</span>
+                    </a>
+                </li>
+                <li class="px-4 mt-6 mb-2 text-[10px] font-black uppercase tracking-widest text-slate-400">Sistema</li>
+
+                <li class="nav-item group" id="nav-cadastros" onclick="App.navigate('cadastros')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-slate-700 group-[.active]:text-white group-[.active]:shadow-slate-300">
+                            <i class="fas fa-database"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Cadastros</span>
+                    </a>
+                </li>
+
+                <li class="nav-item group" id="nav-config" onclick="App.navigate('config')">
+                    <a href="#" class="flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 group-hover:bg-slate-100 group-hover:translate-x-1">
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shadow-sm group-hover:scale-110 transition group-[.active]:bg-slate-700 group-[.active]:text-white group-[.active]:shadow-slate-300">
+                            <i class="fas fa-cog"></i>
+                        </div>
+                        <span class="font-bold text-slate-500 group-hover:text-slate-800 group-[.active]:text-slate-800">Configuração</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-screen overflow-hidden relative">
+        <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 h-20 flex items-center justify-between px-8 z-10 sticky top-0">
+            <div>
+                <h2 class="font-black text-2xl text-slate-800" id="header-title">Bem-vindo</h2>
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wide" id="header-date">Carregando data...</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                    <button onclick="App.changeDate(-1)" class="w-8 h-8 rounded-lg hover:bg-white hover:shadow-sm text-slate-500 transition flex items-center justify-center"><i class="fas fa-chevron-left"></i></button>
+                    <button onclick="App.changeDate(0)" class="px-4 h-8 rounded-lg hover:bg-white hover:shadow-sm text-slate-600 font-bold text-xs transition flex items-center justify-center uppercase">Hoje</button>
+                    <button onclick="App.changeDate(1)" class="w-8 h-8 rounded-lg hover:bg-white hover:shadow-sm text-slate-500 transition flex items-center justify-center"><i class="fas fa-chevron-right"></i></button>
+                </div>
+                <button onclick="Modal.open('transaction')" class="h-10 px-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 transition flex items-center gap-2 transform hover:scale-105 active:scale-95">
+                    <i class="fas fa-plus"></i> <span class="hidden sm:inline">Nova Transação</span>
                 </button>
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-4 md:p-8 custom-scroll relative">
+        <div id="content-area" class="flex-1 overflow-y-auto p-8 custom-scroll relative">
             
-            <div id="view-dashboard" class="space-y-8 animate-fade">
-                <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6">
+            <div id="view-dashboard" class="view-section animate-fade-in">
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
                     <div class="glass-card p-6 border-l-4 border-emerald-500">
-                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Receitas (Mês)</p>
-                        <h3 id="kpi-income" class="text-3xl font-black text-emerald-600 mt-2">R$ 0,00</h3>
-                        <div class="mt-3 text-xs text-slate-500 flex justify-between font-bold">
-                            <span>Real: <b id="kpi-inc-real" class="text-emerald-600 text-sm">0</b></span>
-                            <span>Pend: <b id="kpi-inc-pend" class="text-amber-500 text-sm">0</b></span>
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center"><i class="fas fa-arrow-up"></i></div>
+                            <span class="text-xs font-bold text-slate-400 uppercase">Receitas</span>
+                        </div>
+                        <h3 class="text-2xl font-black text-slate-800" id="kpi-income">R$ 0,00</h3>
+                        <div class="text-[10px] font-bold mt-2 flex justify-between text-slate-400">
+                            <span>Real: <span class="text-emerald-600" id="kpi-inc-real">0</span></span>
+                            <span>Pend: <span class="text-slate-400" id="kpi-inc-pend">0</span></span>
                         </div>
                     </div>
+
                     <div class="glass-card p-6 border-l-4 border-rose-500">
-                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Despesas (Mês)</p>
-                        <h3 id="kpi-expense" class="text-3xl font-black text-rose-600 mt-2">R$ 0,00</h3>
-                        <div class="mt-3 text-xs text-slate-500 flex justify-between font-bold">
-                            <span>Real: <b id="kpi-exp-real" class="text-rose-600 text-sm">0</b></span>
-                            <span>Pend: <b id="kpi-exp-pend" class="text-amber-500 text-sm">0</b></span>
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="w-10 h-10 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center"><i class="fas fa-arrow-down"></i></div>
+                            <span class="text-xs font-bold text-slate-400 uppercase">Despesas</span>
+                        </div>
+                        <h3 class="text-2xl font-black text-slate-800" id="kpi-expense">R$ 0,00</h3>
+                        <div class="text-[10px] font-bold mt-2 flex justify-between text-slate-400">
+                            <span>Real: <span class="text-rose-600" id="kpi-exp-real">0</span></span>
+                            <span>Pend: <span class="text-slate-400" id="kpi-exp-pend">0</span></span>
                         </div>
                     </div>
-                    <div class="glass-card p-6 border-l-4 border-[#006739] bg-gradient-to-br from-emerald-50 to-yellow-50">
-                        <p class="text-[10px] font-bold text-[#006739] uppercase tracking-widest">Saldo Acumulado</p>
-                        <h3 id="kpi-projected" class="text-3xl font-black text-[#004d2c] mt-2">R$ 0,00</h3>
-                        <p class="text-[10px] text-[#006739] font-bold mt-2">Projeção até fim do mês</p>
-                    </div>
-                    <div class="glass-card p-6 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-none relative overflow-hidden shadow-2xl">
-                        <div class="relative z-10">
-                            <p class="text-[10px] font-bold text-slate-300 uppercase tracking-widest">Saldo Livre</p>
-                            <h3 id="kpi-free-balance" class="text-4xl font-black mt-2 text-emerald-400">R$ 0,00</h3>
-                            <div class="mt-3 text-[11px] font-bold text-slate-200 border-t border-white/20 pt-3">
-                                <div class="flex justify-between"><span>Caixa Hoje:</span> <span id="kpi-current-cash" class="text-white text-sm">R$ 0,00</span></div>
-                                <div class="flex justify-between text-rose-300 mt-1.5"><span>A Pagar (Mês):</span> <span id="kpi-reserve" class="text-sm">- R$ 0,00</span></div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
 
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <div class="glass-card p-6 lg:col-span-2">
-                        <div class="flex justify-between items-center mb-6">
-                            <h3 class="font-black text-slate-900 text-lg">Fluxo Financeiro (Efetivo)</h3>
-                            <span class="text-xs font-bold text-[#006739] uppercase tracking-wide bg-emerald-50 px-3 py-1.5 rounded-lg">Visão Gráfica</span>
+                    <div class="glass-card p-6 border-l-4 border-indigo-500">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-500 flex items-center justify-center"><i class="fas fa-wallet"></i></div>
+                            <span class="text-xs font-bold text-slate-400 uppercase">Saldo Projetado</span>
                         </div>
-                        <div class="h-64 relative w-full">
-                            <canvas id="mainChart"></canvas>
-                        </div>
+                        <h3 class="text-2xl font-black text-slate-800" id="kpi-projected">R$ 0,00</h3>
+                        <p class="text-[10px] font-bold text-slate-400 mt-2">Final do Mês</p>
                     </div>
-                    <div class="glass-card p-6 flex flex-col lg:row-span-2 h-[500px] lg:h-[800px]">
-                        <h3 class="font-black text-slate-900 mb-4 shrink-0 text-lg">Próximos Vencimentos</h3>
-                        <div id="dashboard-agenda" class="flex-1 overflow-y-auto custom-scroll pr-2 space-y-3">
+
+                    <div class="glass-card p-6 border-l-4 border-cyan-500">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="w-10 h-10 rounded-full bg-cyan-50 text-cyan-500 flex items-center justify-center"><i class="fas fa-money-bill-wave"></i></div>
+                            <span class="text-xs font-bold text-slate-400 uppercase">Disponível Hoje</span>
                         </div>
-                    </div>
-                    <div class="glass-card p-6 lg:col-span-2">
-                        <div class="flex justify-between items-center mb-6">
-                            <div>
-                                <h3 class="font-black text-slate-900 text-lg">Análise por Categoria</h3>
-                                <p class="text-xs text-amber-600 font-bold uppercase tracking-wide">Distribuição de receitas e despesas</p>
-                            </div>
-                            <span class="text-xs font-bold text-purple-600 uppercase tracking-wide bg-purple-50 px-3 py-1.5 rounded-lg">Por Categoria</span>
-                        </div>
-                        <div class="h-64 relative w-full">
-                            <canvas id="categoryChart"></canvas>
+                        <h3 class="text-2xl font-black text-slate-800" id="kpi-free-balance">R$ 0,00</h3>
+                        <div class="text-[10px] font-bold mt-2 flex justify-between text-slate-400">
+                            <span>Caixa: <span class="text-cyan-600" id="kpi-current-cash">0</span></span>
+                            <span>Reserva: <span class="text-rose-400" id="kpi-reserve">0</span></span>
                         </div>
                     </div>
                 </div>
 
-            <!-- Controle Orçamentário -->
-            <div class="glass-card p-6 mt-6 border-l-4 border-indigo-500">
-                <div class="flex justify-between items-center mb-6">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="glass-card p-6 col-span-2">
+                        <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2"><i class="fas fa-chart-area text-indigo-500"></i> Fluxo de Caixa (Real vs Projetado)</h3>
+                        <div class="h-64"><canvas id="mainChart"></canvas></div>
+                    </div>
+                    <div class="glass-card p-6">
+                        <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2"><i class="fas fa-chart-pie text-rose-500"></i> Despesas por Categoria</h3>
+                        <div class="h-64"><canvas id="categoryChart"></canvas></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="glass-card p-6">
+                        <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2"><i class="fas fa-calendar-check text-emerald-500"></i> Agenda de Pagamentos (Próx. 30 dias)</h3>
+                        <div id="dashboard-agenda" class="space-y-3 max-h-80 overflow-y-auto pr-2 custom-scroll"></div>
+                    </div>
+                    <div class="glass-card p-6">
+                        <h3 class="font-bold text-slate-700 mb-4 flex items-center gap-2"><i class="fas fa-tasks text-amber-500"></i> Acompanhamento de Orçamento</h3>
+                        <div id="budget-progress-container" class="max-h-80 overflow-y-auto custom-scroll"></div>
+                    </div>
+                </div>
+
+                <div class="glass-card p-6 mt-6">
+                     <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-slate-700 flex items-center gap-2"><i class="fas fa-file-invoice-dollar text-slate-500"></i> Resumo Financeiro do Período</h3>
+                        <div class="flex gap-2 text-xs">
+                            <input type="date" id="summary-start" class="bg-slate-50 border border-slate-200 rounded p-1">
+                            <input type="date" id="summary-end" class="bg-slate-50 border border-slate-200 rounded p-1">
+                            <button id="btn-filter-summary" class="bg-indigo-100 text-indigo-600 font-bold px-3 rounded hover:bg-indigo-200">Filtrar</button>
+                        </div>
+                     </div>
+                     <div class="overflow-x-auto">
+                         <table class="w-full text-left">
+                             <thead>
+                                 <tr class="text-[10px] uppercase font-bold text-slate-400 border-b border-slate-100">
+                                     <th class="p-2">Data</th>
+                                     <th class="p-2">Descrição</th>
+                                     <th class="p-2">Categoria</th>
+                                     <th class="p-2 text-right">Entrada</th>
+                                     <th class="p-2 text-right">Saída</th>
+                                     <th class="p-2 text-right">Saldo Acum.</th>
+                                 </tr>
+                             </thead>
+                             <tbody id="dashboard-summary-table"></tbody>
+                         </table>
+                     </div>
+                </div>
+            </div>
+
+            <div id="view-lancamentos" class="view-section hidden animate-fade-in">
+                <header class="flex justify-between items-center mb-8">
                     <div>
-                        <h3 class="font-black text-slate-900 text-lg">Controle de Orçamento</h3>
-                        <p class="text-xs text-indigo-600 font-bold uppercase tracking-wide">Planejado vs Realizado</p>
+                        <h2 class="text-3xl font-black text-slate-800 tracking-tight">Lançamentos</h2>
+                        <p class="text-slate-500 font-medium mt-1">Gerencie todas as suas receitas e despesas.</p>
                     </div>
-                </div>
-                <div id="budget-progress-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                    <!-- Injetado via JS -->
-                </div>
-            </div>
-
-            <!-- Extrato com Filtragem (SPRINT B) -->
-            <div class="glass-card p-6 mt-6">
-                <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-                    <div>
-                        <h3 class="font-black text-slate-900 text-xl">Extrato de Caixa</h3>
-                        <p class="text-xs text-slate-500 font-bold uppercase tracking-wide">Movimentações do Período</p>
-                    </div>
-                    
-                    <div class="flex items-end gap-2">
-                        <div class="flex flex-col">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Início</label>
-                            <input type="date" id="summary-start" class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase mb-1">Fim</label>
-                            <input type="date" id="summary-end" class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-600 focus:outline-none focus:border-indigo-500">
-                        </div>
-                        <button id="btn-filter-summary" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold text-xs h-[34px] transition shadow-lg shadow-indigo-200">
-                            <i class="fas fa-filter mr-1"></i> Filtrar
-                        </button>
-                    </div>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm min-w-[600px]">
-                        <thead class="bg-slate-800 text-white border-b-4 border-indigo-500">
-                            <tr>
-                                <th class="p-3 font-black rounded-tl-xl uppercase text-[10px] tracking-wider">Data</th>
-                                <th class="p-3 font-black uppercase text-[10px] tracking-wider">Descrição</th>
-                                <th class="p-3 font-black uppercase text-[10px] tracking-wider">Categoria</th>
-                                <th class="p-3 font-black text-right uppercase text-[10px] tracking-wider">Entrada</th>
-                                <th class="p-3 font-black text-right uppercase text-[10px] tracking-wider">Saída</th>
-                                <th class="p-3 font-black text-right rounded-tr-xl uppercase text-[10px] tracking-wider">Saldo</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dashboard-summary-table"></tbody>
-                    </table>
-                </div>
-            </div>
-            </div>
-
-            <div id="view-cartoes" class="hidden space-y-8">
-                <div class="glass-card p-6 border-l-4 border-slate-800 bg-gradient-to-r from-slate-50 to-slate-100 flex justify-between items-center">
-                    <div>
-                        <h2 class="text-xl font-black text-slate-900">Resumo de Faturas</h2>
-                        <p class="text-xs text-slate-600 font-bold uppercase mt-1">Total a pagar no mês selecionado</p>
-                    </div>
-                    <h3 id="cards-total-month" class="text-4xl font-black text-slate-900">R$ 0,00</h3>
-                </div>
-                <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
-            </div>
-
-            <div id="view-analise" class="hidden space-y-6">
-                <!-- Conteúdo Análise será injetado pelo JS -->
-                <div class="glass-card p-8 text-center" id="analise-container">
-                    <i class="fas fa-spinner fa-spin text-3xl text-emerald-600"></i>
-                </div>
-            </div>
-
-            <div id="view-conselheiro" class="hidden space-y-6">
-                <!-- Conteúdo Conselheiro será injetado pelo JS -->
-                 <div id="conselheiro-container" class="grid grid-cols-1 gap-6"></div>
-            </div>
-
-            <div id="view-lancamentos" class="hidden space-y-6">
-                <div class="flex flex-col md:flex-row justify-between md:items-end gap-4">
-                    <h2 class="text-2xl font-black text-slate-800">Extrato Detalhado</h2>
-                    <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-                         <select id="agrupamentoRelatorio" onchange="App.render()" class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#006739]">
-                            <option value="dia" selected>Por Dia</option>
-                            <option value="semana">Por Semana</option>
-                            <option value="ano">Por Ano</option>
+                    <div class="flex gap-2">
+                        <select id="agrupamentoRelatorio" onchange="LancamentosView.renderList(window.App.processedTransactions, window.App)" class="bg-white border border-slate-200 text-slate-600 text-sm rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 shadow-sm">
+                            <option value="dia">Agrupar por Dia</option>
+                            <option value="semana">Agrupar por Semana</option>
+                            <option value="ano">Agrupar por Ano</option>
                         </select>
-                        <input type="text" id="search-input" onkeyup="App.renderList()" placeholder="Buscar..." class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#006739]">
+                        <select id="category-filter" onchange="App.navigate('lancamentos')" class="bg-white border border-slate-200 text-slate-600 text-sm rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 shadow-sm min-w-[150px]">
+                            </select>
+                        <input type="text" id="search-input" placeholder="Buscar..." onkeyup="LancamentosView.renderList(window.App.processedTransactions, window.App)" class="bg-white border border-slate-200 text-slate-600 text-sm rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 shadow-sm">
                     </div>
-                </div>
-                <div class="glass-card overflow-hidden">
+                </header>
+                <div class="glass-card overflow-hidden rounded-2xl shadow-sm border border-slate-100">
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm min-w-[800px]">
-                            <thead class="bg-gradient-to-r from-slate-700 to-slate-800 border-b-4 border-[#006739] text-white">
+                        <table class="w-full text-sm text-left text-slate-500">
+                            <thead class="text-xs text-slate-400 uppercase bg-slate-50 border-b border-slate-100">
                                 <tr>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider">Data Efetiva</th>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider">Descrição</th>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider">Categoria</th>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider">Método</th>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider">Status</th>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider text-right">Valor</th>
-                                    <th class="p-4 font-black uppercase text-xs tracking-wider text-center">Ações</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider">Data</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider">Descrição</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider">Categoria</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider">Origem</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider">Status</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider text-right">Valor</th>
+                                    <th scope="col" class="px-6 py-4 font-bold tracking-wider text-center">Ações</th>
                                 </tr>
                             </thead>
-                            <tbody id="transactions-table"></tbody>
+                            <tbody id="transactions-table" class="bg-white divide-y divide-slate-50">
+                                </tbody>
                         </table>
                     </div>
                 </div>
             </div>
 
-            <div id="view-cadastros" class="hidden space-y-8">
-                 <h2 class="text-2xl font-black text-slate-800">Cadastros e Definições</h2>
-                 
-                 <!-- Gestão de Recorrências -->
-                <div class="glass-card p-8 border-emerald-100 bg-emerald-50/30">
-                    <h3 class="font-bold text-lg text-emerald-700 mb-4 flex items-center gap-2"><i class="fas fa-redo"></i> Despesas Fixas & Recorrências</h3>
-                    <p class="text-sm text-emerald-600 mb-4">Cadastre contas que chegam todo mês (Aluguel, Luz, Internet). O sistema irá gerá-las automaticamente no dia 1.</p>
-
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <!-- Formulário -->
-                        <div class="md:col-span-1 space-y-3">
-                            <input type="text" id="rec-desc" placeholder="Descrição (ex: Aluguel)" class="w-full p-3 bg-white border-2 border-emerald-100 rounded-xl focus:border-emerald-500 focus:outline-none">
-                            <div class="flex gap-2">
-                                <input type="number" id="rec-amount" placeholder="Valor Estimado" class="flex-1 p-3 bg-white border-2 border-emerald-100 rounded-xl focus:border-emerald-500 focus:outline-none">
-                                <input type="number" id="rec-day" placeholder="Dia" min="1" max="31" class="w-20 p-3 bg-white border-2 border-emerald-100 rounded-xl focus:border-emerald-500 focus:outline-none" title="Dia de vencimento/cobrança">
-                            </div>
-                            <select id="rec-category" class="w-full p-3 bg-white border-2 border-emerald-100 rounded-xl focus:border-emerald-500 focus:outline-none text-slate-600">
-                                <option value="" disabled selected>Carregando...</option>
-                            </select>
-                            <button onclick="App.addRecurring()" class="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-200 transition">
-                                <i class="fas fa-plus mr-2"></i> Adicionar Recorrência
-                            </button>
-                        </div>
-
-                        <!-- Lista -->
-                        <div class="md:col-span-2 bg-white rounded-xl p-4 shadow-sm max-h-60 overflow-y-auto custom-scroll space-y-2" id="config-recurring-list">
-                            <p class="text-slate-400 text-sm italic p-4">Carregando...</p>
-                        </div>
+            <div id="view-cartoes" class="view-section hidden animate-fade-in">
+                <header class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-3xl font-black text-slate-800 tracking-tight">Cartões de Crédito</h2>
+                        <p class="text-slate-500 font-medium mt-1">Gerencie limites e faturas.</p>
                     </div>
+                    <div class="text-right">
+                        <p class="text-xs font-bold text-slate-400 uppercase">Total Faturas (Mês)</p>
+                        <p class="text-2xl font-black text-slate-800" id="cards-total-month">R$ 0,00</p>
+                    </div>
+                </header>
+                <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    </div>
+                <button onclick="Modal.open('card')" class="mt-8 w-full py-4 border-2 border-dashed border-slate-300 rounded-2xl text-slate-400 font-bold hover:border-indigo-500 hover:text-indigo-600 hover:bg-indigo-50 transition flex items-center justify-center gap-2">
+                    <i class="fas fa-plus"></i> Novo Cartão
+                </button>
+            </div>
+
+            <div id="view-analise" class="view-section hidden animate-fade-in">
                 </div>
 
-                <!-- Nova Seção: Gestão de Categorias -->
-                <div class="glass-card p-8 border-indigo-100 bg-indigo-50/30">
-                    <h3 class="font-bold text-lg text-indigo-700 mb-4">Gestão de Categorias</h3>
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <!-- Formulário -->
-                        <div class="md:col-span-1 space-y-3">
-                            <input type="text" id="cat-manage-name" placeholder="Nome da Categoria" class="w-full p-3 bg-white border-2 border-indigo-100 rounded-xl focus:border-indigo-500 focus:outline-none">
-                            <select id="cat-manage-type" class="w-full p-3 bg-white border-2 border-indigo-100 rounded-xl focus:border-indigo-500 focus:outline-none text-slate-600">
-                                <option value="fixed">Despesa Fixa</option>
-                                <option value="variable">Despesa Variável</option>
-                                <option value="investment">Investimento / Patrimônio</option>
-                                <option value="asset">Aquisição de Bens</option>
-                            </select>
-                            <input type="number" id="cat-manage-budget" placeholder="Teto de Gastos (0 = Sem Limite)" class="w-full p-3 bg-white border-2 border-indigo-100 rounded-xl focus:border-indigo-500 focus:outline-none">
-                            <div class="flex gap-2">
-                                <input type="color" id="cat-manage-color" value="#6366f1" class="h-12 w-12 rounded-xl border-none cursor-pointer">
-                                <button onclick="App.addCategoryFromConfig()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 transition">
-                                    <i class="fas fa-plus mr-2"></i> Adicionar
-                                </button>
-                            </div>
-                        </div>
+            <div id="view-conselheiro" class="view-section hidden animate-fade-in">
+                <header class="mb-8">
+                    <h2 class="text-3xl font-black text-slate-800 tracking-tight">Conselheiro Financeiro</h2>
+                    <p class="text-slate-500 font-medium mt-1">Análise automática da sua saúde financeira.</p>
+                </header>
+                </div>
 
-                        <!-- Lista -->
-                        <div class="md:col-span-2 bg-white rounded-xl p-4 shadow-sm max-h-60 overflow-y-auto custom-scroll" id="config-cat-list">
-                            <!-- Injetado via JS -->
+            <div id="view-cadastros" class="view-section hidden animate-fade-in">
+                </div>
+
+            <div id="view-config" class="view-section hidden animate-fade-in">
+                </div>
+
+            <div id="view-orcamentos" class="view-section hidden animate-fade-in">
+                <header class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-3xl font-black text-slate-800 tracking-tight">Orçamentos & Metas</h2>
+                        <p class="text-slate-500 font-medium mt-1">Planeje seus gastos e acompanhe o realizado.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="OrcamentosView.gerarAutomatico()" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 px-5 py-3 rounded-xl font-bold transition flex items-center gap-2 text-sm shadow-sm shadow-indigo-100">
+                            <i class="fas fa-magic"></i> Gerar pela Média
+                        </button>
+                    </div>
+                </header>
+                <div id="orcamentos-container"></div>
+            </div>
+
+            <div id="view-auditoria" class="view-section hidden animate-fade-in">
+                <header class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-3xl font-black text-slate-800 tracking-tight">Auditoria do Sistema</h2>
+                        <p class="text-slate-500 font-medium mt-1">Rastreabilidade e integridade dos dados (V3).</p>
+                    </div>
+                    <button onclick="AuditoriaView.verificarIntegridade()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-xl font-bold text-sm transition">
+                        <i class="fas fa-stethoscope"></i> Verificar Integridade
+                    </button>
+                </header>
+                
+                <div class="grid grid-cols-1 gap-6">
+                    <div class="glass-card p-6">
+                        <h3 class="font-bold text-slate-700 mb-4">Logs de Alteração (Últimos 100)</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="text-xs text-slate-400 uppercase border-b border-slate-100">
+                                        <th class="p-3">Data/Hora</th>
+                                        <th class="p-3">Ação</th>
+                                        <th class="p-3">Entidade</th>
+                                        <th class="p-3">Detalhes</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="audit-log-table" class="text-sm text-slate-600"></tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
             </div>
-
-            <div id="view-config" class="hidden space-y-8">
-                <h2 class="text-2xl font-black text-slate-800">Manutenção</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div class="glass-card p-8">
-                        <h3 class="font-bold text-lg mb-2">Dados</h3>
-                        <div class="space-y-3">
-                            <button onclick="DataMgr.export()" class="w-full p-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700 flex justify-between">
-                                <span><i class="fas fa-download mr-2"></i> Baixar JSON</span>
-                            </button>
-                            <label class="w-full p-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700 flex justify-between cursor-pointer">
-                                <span><i class="fas fa-upload mr-2"></i> Importar JSON</span>
-                                <input type="file" class="hidden" accept=".json" onchange="DataMgr.import(event)">
-                            </label>
-                            <button onclick="window.location.reload()" class="w-full p-4 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-xl font-bold flex justify-between">
-                                <span><i class="fas fa-sync-alt mr-2"></i> Recalcular Saldos</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="glass-card p-8 border-rose-100 bg-rose-50/30">
-                        <h3 class="font-bold text-lg text-rose-700 mb-2">Reset</h3>
-                        <button onclick="DataMgr.nuke()" class="w-full p-4 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold">APAGAR TUDO</button>
-                        <button onclick="DataMgr.seed()" class="w-full mt-2 p-4 bg-[#006739] hover:bg-[#006739] text-white rounded-xl font-bold">Gerar Dados Teste</button>
-                    </div>
-                </div>
-
-                <!-- Nova Seção de Reparo -->
-                <div class="glass-card p-8 border-orange-100 bg-orange-50/30">
-                    <h3 class="font-bold text-lg text-orange-700 mb-4">Reparo e Limpeza</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <!-- Delete by ID -->
-                        <div>
-                            <label class="block text-sm font-bold text-slate-500 mb-2">Apagar ID único</label>
-                            <div class="flex gap-2">
-                                <input type="number" id="config-del-id" placeholder="ID numérico..." class="flex-1 p-3 bg-white border-2 border-slate-200 rounded-xl focus:border-indigo-500 focus:outline-none transition-colors">
-                                <button onclick="DataMgr.deleteById()" class="px-4 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold shadow-lg shadow-orange-200 transition-all hover:scale-105 active:scale-95" title="Apagar item específico">
-                                    <i class="fas fa-trash"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <!-- Delete by Desc (Batch) -->
-                        <div>
-                            <label class="block text-sm font-bold text-slate-500 mb-2">Apagar por Descrição (Lote)</label>
-                            <div class="flex gap-2">
-                                <input type="text" id="config-del-desc" placeholder="Descrição exata..." class="flex-1 p-3 bg-white border-2 border-slate-200 rounded-xl focus:border-indigo-500 focus:outline-none transition-colors">
-                                <button onclick="DataMgr.deleteByDesc()" class="px-4 bg-red-500 hover:bg-red-600 text-white rounded-xl font-bold shadow-lg shadow-red-200 transition-all hover:scale-105 active:scale-95" title="Apagar TODOS com esta descrição">
-                                    <i class="fas fa-biohazard mr-2"></i> Limpar
-                                </button>
-                            </div>
-                            <p class="text-xs text-orange-600 mt-2 font-semibold"><i class="fas fa-exclamation-triangle"></i> Atenção: Remove TODOS os registros começando com este texto.</p>
-                        </div>
-                    </div>
-                </div>
             </div>
-
-        </div>
     </main>
 
-    <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-        <div id="modal-transaction" class="modal-content hidden bg-white w-full max-w-md rounded-[32px] p-8 shadow-2xl relative">
-            <button onclick="Modal.close()" class="absolute top-6 right-6 w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 transition flex items-center justify-center" title="Fechar">
-                <i class="fas fa-times-circle text-xl"></i>
-            </button>
-            <h3 id="modal-title" class="text-xl font-black mb-6 text-slate-800">Nova Transação</h3>
-            
-            <div class="space-y-4">
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" onclick="if(event.target === this) Modal.close()">
+        <div id="modal-transaction" class="modal-content glass-card w-full max-w-lg hidden bg-white shadow-2xl scale-100 transition-transform duration-300" data-selected-type="expense">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="text-xl font-black text-slate-800" id="modal-title">Nova Transação</h3>
+                <button onclick="Modal.close()" class="text-slate-400 hover:text-slate-600 transition"><i class="fas fa-times text-xl"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
                 <input type="hidden" id="t-id">
-                <input id="t-desc" type="text" placeholder="Descrição" class="w-full p-4 bg-slate-50 border-none rounded-xl font-medium">
                 
-                <div class="relative">
-                    <input id="t-category" type="text" list="category-suggestions" placeholder="Digite a categoria (ex: Alimentação, Transporte...)" class="w-full p-4 bg-slate-50 border-none rounded-xl font-medium text-slate-600 focus:ring-2 focus:ring-[#8DC63F]">
-                    <datalist id="category-suggestions"></datalist>
-                    <div class="absolute right-4 top-4 text-xs text-slate-400 pointer-events-none">
-                        <i class="fas fa-tag"></i>
-                    </div>
-                </div>
-                
-                <div class="grid grid-cols-2 gap-4">
-                    <input id="t-amount" type="number" step="0.01" placeholder="Valor (R$)" class="w-full p-4 bg-slate-50 border-none rounded-xl font-medium">
-                    <input id="t-date" type="date" class="w-full p-4 bg-slate-50 border-none rounded-xl font-medium text-slate-500">
-                </div>
-
-                <!-- Campo de Juros Opcional -->
-                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <div class="flex justify-between items-center mb-2">
-                         <label class="flex items-center cursor-pointer">
-                            <input type="checkbox" id="t-is-financing" class="w-4 h-4 accent-indigo-600 rounded mr-2" onchange="document.getElementById('interest-input-container').classList.toggle('hidden', !this.checked)">
-                            <span class="text-xs font-bold text-slate-500">Tem juros embutidos?</span>
-                         </label>
-                    </div>
-                    <div id="interest-input-container" class="hidden animate-fade-in-down">
-                        <input id="t-interest" type="number" step="0.01" placeholder="Taxa de Juros Mensal (ex: 1.5)" class="w-full p-3 bg-white border border-indigo-100 rounded-lg font-bold text-indigo-600 placeholder-slate-300 focus:ring-2 focus:ring-indigo-500">
-                        <p class="text-[10px] text-slate-400 mt-1 ml-1">Informe a taxa % mensal para que o conselheiro calcule vantagens de antecipação.</p>
-                    </div>
-                </div>
-
-                <div id="recurrence-wrapper" class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <div class="flex items-center justify-between mb-2">
-                        <label class="text-xs font-bold text-slate-400 uppercase">Repetir (Meses)</label>
-                        <span class="text-[10px] text-slate-400 bg-white px-2 py-1 rounded">1 = Única</span>
-                    </div>
-                    <input id="t-repeat" type="number" min="1" value="1" class="w-full p-2 bg-white border border-slate-200 rounded-lg font-bold text-center">
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                    <button id="btn-type-in" onclick="Modal.setType('income')" class="p-3 rounded-xl font-bold text-sm bg-slate-100 text-slate-400 transition">Entrada</button>
-                    <button id="btn-type-out" onclick="Modal.setType('expense')" class="p-3 rounded-xl font-bold text-sm bg-slate-100 text-slate-400 transition">Saída</button>
-                </div>
-
-                <div id="logic-dia-util" class="hidden p-3 bg-slate-50 rounded-xl flex items-center justify-between">
-                    <span class="text-xs font-bold text-slate-600">Considerar 5º Dia Útil?</span>
-                    <input type="checkbox" id="t-dia-util" class="w-5 h-5 accent-[#006739]">
-                </div>
-
-                <select id="t-method" onchange="Modal.toggleCardSelect()" class="w-full p-4 bg-slate-50 border-none rounded-xl font-medium text-slate-600">
-                    <option value="money">Dinheiro / PIX / Débito</option>
-                    <option value="credit">Cartão de Crédito</option>
-                </select>
-
-                <div id="card-select-wrapper" class="hidden">
-                    <select id="t-card-id" class="w-full p-4 bg-slate-50 border-none rounded-xl font-medium text-slate-600"></select>
-                </div>
-
-                <div id="status-wrapper" class="flex gap-4 px-2">
-                    <label class="flex items-center gap-2 cursor-pointer">
-                        <input type="radio" name="t-status" value="paid" checked class="w-4 h-4 text-[#006739]"> <span class="text-sm font-bold text-slate-600">Pago</span>
-                    </label>
-                    <label class="flex items-center gap-2 cursor-pointer">
-                        <input type="radio" name="t-status" value="pending" class="w-4 h-4 text-[#006739]"> <span class="text-sm font-bold text-slate-600">Pendente</span>
-                    </label>
-                </div>
-
-                <button id="btn-save-transaction" onclick="App.saveTransaction()" class="w-full bg-[#006739] hover:bg-[#004d2c] text-white p-4 rounded-xl font-bold text-lg shadow-lg shadow-emerald-200 mt-4 transition">Salvar</button>
-            </div>
-        </div>
-
-        <div id="modal-card" class="modal-content hidden bg-white w-full max-w-sm rounded-[32px] p-8 shadow-2xl relative">
-            <button onclick="Modal.close()" class="absolute top-6 right-6 w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 transition flex items-center justify-center" title="Fechar">
-                <i class="fas fa-times-circle text-xl"></i>
-            </button>
-            <h3 class="text-xl font-black mb-6 text-slate-800">Novo Cartão</h3>
-            <div class="space-y-4">
-                <input id="c-name" type="text" placeholder="Nome" class="w-full p-4 bg-slate-50 border-none rounded-xl">
-                <input id="c-limit" type="number" placeholder="Limite" class="w-full p-4 bg-slate-50 border-none rounded-xl">
-                <div class="grid grid-cols-2 gap-4">
-                    <input id="c-closing" type="number" placeholder="Dia Fech." class="p-4 bg-slate-50 border-none rounded-xl">
-                    <input id="c-due" type="number" placeholder="Dia Venc." class="p-4 bg-slate-50 border-none rounded-xl">
-                </div>
-                <button onclick="App.addCard()" class="w-full bg-slate-900 text-white p-4 rounded-xl font-bold">Criar Cartão</button>
-            </div>
-        </div>
-
-        <div id="modal-card-details" class="modal-content hidden bg-white w-full max-w-5xl rounded-[32px] p-8 shadow-2xl relative max-h-[90vh] overflow-hidden flex flex-col">
-            <div class="mb-6">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-credit-card text-2xl text-[#006739]"></i>
-                        <h3 id="card-details-title" class="text-2xl font-black text-slate-900">Cartão</h3>
-                    </div>
-                    
-                    <button id="btn-pay-invoice" onclick="App.payCardInvoice()" class="bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-emerald-200 transition flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-400 disabled:shadow-none">
-                        <i class="fas fa-check-circle"></i> Pagar Fatura Completa
-                    </button>
-                    
-                    <button onclick="Modal.close()" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 transition flex items-center justify-center" title="Fechar">
-                        <i class="fas fa-times-circle text-xl"></i>
-                    </button>
-                </div>
-                <p id="card-details-filter" class="text-xs text-slate-500 font-bold uppercase tracking-wide"></p>
-            </div>
-            
-            <div class="grid grid-cols-4 gap-4 mb-6">
-                <div class="bg-gradient-to-br from-slate-50 to-slate-100 p-4 rounded-xl border-2 border-slate-200">
-                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total</p>
-                    <h4 id="card-details-total" class="text-2xl font-black text-slate-900 mt-1">R$ 0,00</h4>
-                </div>
-                <div class="bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 rounded-xl border-2 border-emerald-200">
-                    <p class="text-[10px] font-bold text-[#004d2c] uppercase tracking-widest flex items-center gap-1">
-                        <i class="fas fa-check-square text-xs"></i> Conferido
-                    </p>
-                    <h4 id="card-details-checked" class="text-2xl font-black text-[#004d2c] mt-1">R$ 0,00</h4>
-                </div>
-                <div class="bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 rounded-xl border-2 border-emerald-200">
-                    <p class="text-[10px] font-bold text-emerald-700 uppercase tracking-widest">Pago</p>
-                    <h4 id="card-details-paid" class="text-2xl font-black text-emerald-700 mt-1">R$ 0,00</h4>
-                </div>
-                <div class="bg-gradient-to-br from-amber-50 to-amber-100 p-4 rounded-xl border-2 border-amber-200">
-                    <p class="text-[10px] font-bold text-amber-700 uppercase tracking-widest">Pendente</p>
-                    <h4 id="card-details-pending" class="text-2xl font-black text-amber-700 mt-1">R$ 0,00</h4>
-                </div>
-            </div>
-            
-            <div class="flex gap-3 mb-4">
-                <button onclick="App.checkAllInvoice(true)" class="flex-1 bg-emerald-100 hover:bg-emerald-200 text-[#004d2c] px-4 py-2 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2">
-                    <i class="fas fa-check-double"></i> Marcar Todos
-                </button>
-                <button onclick="App.checkAllInvoice(false)" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2">
-                    <i class="fas fa-times"></i> Desmarcar Todos
-                </button>
-            </div>
-            
-            <div class="flex-1 overflow-y-auto custom-scroll">
-                <table class="w-full text-left text-sm">
-                    <thead class="bg-gradient-to-r from-slate-700 to-slate-800 text-white sticky top-0 z-10">
-                        <tr>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider text-center">ID</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider text-center">OK?</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider">Data Venc.</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider">Descrição</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider">Categoria</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider">Status</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider text-right">Valor</th>
-                            <th class="p-3 font-black uppercase text-[10px] tracking-wider text-center">Ações</th>
-                        </tr>
-                    </thead>
-                    <tbody id="card-details-table"></tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="modal-calibrate" class="modal-content hidden bg-white w-full max-w-md rounded-[32px] p-8 shadow-2xl relative animate-fade-in-up">
-            <button onclick="Modal.close()" class="absolute top-6 right-6 w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 transition flex items-center justify-center" title="Fechar">
-                <i class="fas fa-times-circle text-xl"></i>
-            </button>
-            <h3 class="text-xl font-black mb-2 text-slate-800 text-indigo-700 flex items-center gap-2">
-                <i class="fas fa-calculator"></i> Calibrar Juros
-            </h3>
-            <p class="text-sm text-slate-500 mb-6 leading-relaxed">Se você abrisse o app do banco hoje e antecipasse todas as parcelas restantes desta compra, qual seria o valor total cobrado?</p>
-            
-            <div class="space-y-4">
-                <input type="hidden" id="calib-name">
-                <input type="hidden" id="calib-total">
-                <input type="hidden" id="calib-count">
-                <input type="hidden" id="calib-group-id">
-                
-                <div class="bg-indigo-50 p-4 rounded-xl border border-indigo-100">
-                    <div class="flex justify-between items-center">
-                        <span class="text-xs font-bold text-indigo-400 uppercase">Dívida Total Futura</span>
-                        <span class="text-xs font-bold text-indigo-400 uppercase bg-white px-2 py-1 rounded-lg shadow-sm" id="calib-display-count">0x</span>
-                    </div>
-                    <p id="calib-display-total" class="text-2xl font-black text-indigo-900 mt-1">R$ 0,00</p>
+                <div class="flex bg-slate-50 p-1 rounded-xl">
+                    <button id="btn-type-out" class="flex-1 p-3 rounded-xl font-bold text-sm bg-rose-100 text-rose-700 border-2 border-rose-500 transition shadow-sm"><i class="fas fa-minus-circle mr-2"></i>Despesa</button>
+                    <button id="btn-type-in" class="flex-1 p-3 rounded-xl font-bold text-sm bg-slate-50 text-slate-400 border-2 border-transparent transition hover:bg-white"><i class="fas fa-plus-circle mr-2"></i>Receita</button>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1 ml-1">Valor para Quitação Hoje</label>
-                    <input id="calib-value" type="number" step="0.01" placeholder="Ex: 1540.50" class="w-full p-4 bg-slate-50 border-2 border-transparent focus:border-indigo-500 focus:bg-white rounded-xl font-bold text-lg text-slate-800 transition outline-none">
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Descrição</label>
+                    <input type="text" id="t-desc" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" placeholder="Ex: Supermercado">
                 </div>
-                
-                <button onclick="App.runCalibration()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white p-4 rounded-xl font-bold transition shadow-lg shadow-indigo-200 flex items-center justify-center gap-2">
-                    <i class="fas fa-save"></i> Calcular & Salvar Taxa
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Valor</label>
+                        <input type="number" step="0.01" id="t-amount" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" placeholder="0,00">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Data</label>
+                        <input type="date" id="t-date" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Categoria</label>
+                        <input list="category-suggestions" id="t-category" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" placeholder="Digite...">
+                        <datalist id="category-suggestions"></datalist>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Método</label>
+                        <select id="t-method" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                            <option value="debit">Débito / Pix</option>
+                            <option value="credit">Crédito</option>
+                            <option value="cash">Dinheiro</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="card-select-wrapper" class="hidden animate-fade-in">
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Selecione o Cartão</label>
+                    <select id="t-card-id" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                        </select>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <div class="flex-1">
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Repetir (Meses)</label>
+                        <input type="number" id="t-repeat" value="1" min="1" max="48" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                    </div>
+                    <div id="status-wrapper" class="flex-1">
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Status</label>
+                        <div class="flex gap-4">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="t-status" value="paid" checked class="w-5 h-5 accent-emerald-500">
+                                <span class="font-bold text-slate-600">Pago</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="t-status" value="pending" class="w-5 h-5 accent-amber-500">
+                                <span class="font-bold text-slate-600">Pendente</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="logic-dia-util" class="hidden flex items-center gap-2 bg-indigo-50 p-3 rounded-xl border border-indigo-100">
+                    <input type="checkbox" id="t-dia-util" class="w-5 h-5 accent-indigo-600">
+                    <label for="t-dia-util" class="text-xs font-bold text-indigo-700">Considerar 5º Dia Útil (Data Efetiva)</label>
+                </div>
+
+                <div id="logic-interest" class="mt-2 pt-2 border-t border-slate-100">
+                    <div class="flex items-center gap-2 mb-2">
+                        <input type="checkbox" id="t-is-financing" class="w-4 h-4 accent-indigo-600" onchange="document.getElementById('interest-input-group').classList.toggle('hidden')">
+                        <label for="t-is-financing" class="text-xs font-bold text-slate-500">É um financiamento com juros?</label>
+                    </div>
+                    <div id="interest-input-group" class="hidden">
+                         <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Taxa de Juros (% a.m.)</label>
+                         <input type="number" step="0.01" id="t-interest" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold text-slate-700">
+                    </div>
+                </div>
+
+                <button id="btn-save-transaction" onclick="App.saveTransaction()" class="w-full py-4 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-lg shadow-lg shadow-slate-300 transition transform hover:scale-[1.02] active:scale-[0.98]">
+                    Salvar Transação
                 </button>
             </div>
         </div>
+
+        <div id="modal-card" class="modal-content glass-card w-full max-w-md hidden bg-white shadow-2xl">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="text-xl font-black text-slate-800">Novo Cartão</h3>
+                <button onclick="Modal.close()" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome do Cartão</label>
+                    <input type="text" id="c-name" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Limite (R$)</label>
+                    <input type="number" id="c-limit" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Dia Fechamento</label>
+                        <input type="number" id="c-closing" min="1" max="31" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Dia Vencimento</label>
+                        <input type="number" id="c-due" min="1" max="31" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-bold text-slate-700">
+                    </div>
+                </div>
+                <button onclick="App.addCard()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-lg shadow-emerald-200">Salvar Cartão</button>
+            </div>
+        </div>
+
+        <div id="modal-calibrate" class="modal-content glass-card w-full max-w-sm hidden bg-white shadow-2xl">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-amber-50 rounded-t-2xl">
+                <h3 class="text-lg font-black text-amber-800 flex items-center gap-2"><i class="fas fa-calculator"></i> Calibrar Juros</h3>
+                <button onclick="Modal.close()" class="text-amber-400 hover:text-amber-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-sm text-slate-600">O sistema detectou um financiamento de <b><span id="calib-display-count"></span></b> parcelas totalizando <b><span id="calib-display-total"></span></b>.</p>
+                <p class="text-sm text-slate-600">Qual seria o valor para quitar tudo <b>hoje</b> (Valor Presente)?</p>
+                
+                <input type="hidden" id="calib-group-id">
+                <input type="hidden" id="calib-total">
+                <input type="hidden" id="calib-count">
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Valor à Vista (R$)</label>
+                    <input type="number" id="calib-value" class="w-full bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 font-bold focus:ring-amber-500">
+                </div>
+
+                <button onclick="App.runCalibration()" class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold shadow-lg shadow-amber-200">Calcular Taxa Implícita</button>
+            </div>
+        </div>
+
+        <div id="modal-card-details" class="modal-content glass-card w-full max-w-4xl hidden bg-white shadow-2xl h-[90vh] flex flex-col">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-2xl shrink-0">
+                <div>
+                    <h3 class="text-xl font-black text-slate-800" id="card-details-title">Detalhes da Fatura</h3>
+                    <p class="text-xs text-slate-500 font-bold uppercase mt-1" id="card-details-filter">Todas as Categorias</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="App.payCardInvoice()" class="px-4 py-2 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded-lg font-bold text-xs transition flex items-center gap-2">
+                        <i class="fas fa-check-double"></i> Pagar Fatura
+                    </button>
+                    <button onclick="Modal.close()" class="w-8 h-8 rounded-full bg-slate-200 text-slate-500 hover:bg-rose-500 hover:text-white transition flex items-center justify-center">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="p-4 grid grid-cols-2 md:grid-cols-4 gap-4 bg-white border-b border-slate-100 shrink-0">
+                <div class="bg-indigo-50 p-3 rounded-xl border border-indigo-100">
+                    <p class="text-[10px] uppercase font-bold text-indigo-400">Total Fatura</p>
+                    <p class="text-lg font-black text-indigo-700" id="card-details-total">R$ 0,00</p>
+                </div>
+                <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-100">
+                    <p class="text-[10px] uppercase font-bold text-emerald-400">Pago</p>
+                    <p class="text-lg font-black text-emerald-700" id="card-details-paid">R$ 0,00</p>
+                </div>
+                <div class="bg-amber-50 p-3 rounded-xl border border-amber-100">
+                    <p class="text-[10px] uppercase font-bold text-amber-400">Pendente</p>
+                    <p class="text-lg font-black text-amber-700" id="card-details-pending">R$ 0,00</p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <p class="text-[10px] uppercase font-bold text-slate-400">Conferido</p>
+                    <p class="text-lg font-black text-slate-600" id="card-details-checked">R$ 0,00</p>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-0 custom-scroll">
+                <table class="w-full text-left text-sm text-slate-600">
+                    <thead class="bg-slate-50 text-xs text-slate-400 uppercase font-bold sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="p-3 w-16 text-center">ID</th>
+                            <th class="p-3 w-10 text-center"><i class="fas fa-check-square"></i></th>
+                            <th class="p-3">Data</th>
+                            <th class="p-3">Descrição</th>
+                            <th class="p-3">Categoria</th>
+                            <th class="p-3">Status</th>
+                            <th class="p-3 text-right">Valor</th>
+                            <th class="p-3 text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="card-details-table" class="divide-y divide-slate-100">
+                        </tbody>
+                </table>
+            </div>
+            
+            <div class="p-3 bg-slate-50 border-t border-slate-200 text-center text-xs text-slate-400 shrink-0">
+                Próxima fatura estimada em: <strong id="card-details-next" class="text-slate-600">R$ 0,00</strong>
+            </div>
+        </div>
+
     </div>
 
-<script type="module" src="script.js"></script>
-</body>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script type="module" src="script.js"></script>
 </body>
 </html>

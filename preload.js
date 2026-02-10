@@ -1,24 +1,61 @@
-const { contextBridge, ipcRenderer } = require('electron')
+// [FILEPATH:preload.js]
+const { contextBridge, ipcRenderer } = require('electron');
 
+// ==========================================
+// API V3 (O FUTURO - NOVOS MÓDULOS)
+// ==========================================
+contextBridge.exposeInMainWorld('api', {
+    // Módulo de Auditoria
+    audit: {
+        listar: (limit) => ipcRenderer.invoke('api-audit-listar', limit),
+        integridade: () => ipcRenderer.invoke('api-audit-integridade')
+    },
+    // Módulo de Backup
+    backup: {
+        criar: (tipo) => ipcRenderer.invoke('api-backup-criar', tipo),
+        listar: () => ipcRenderer.invoke('api-backup-listar')
+    },
+    // Módulo de Orçamentos
+    orcamentos: {
+        relatorio: (params) => ipcRenderer.invoke('api-orcamento-relatorio', params),
+        definir: (params) => ipcRenderer.invoke('api-orcamento-definir', params)
+    },
+    // Módulo de Fluxo de Caixa
+    fluxo: {
+        futuro: (meses) => ipcRenderer.invoke('api-fluxo-futuro', meses)
+    },
+    // --- NOVO: Módulo de Sistema & Migração ---
+    sistema: {
+        selecionarArquivo: () => ipcRenderer.invoke('api-sistema-selecionar-arquivo'),
+        migrarManual: (path) => ipcRenderer.invoke('api-sistema-migrar-manual', path)
+    }
+});
+
+// ==========================================
+// SHIM DE COMPATIBILIDADE (O PASSADO - UI ATUAL)
+// ==========================================
+// Mantém a interface exata que o script.js e Store.js esperam.
+// Por baixo dos panos, redireciona para o novo banco de dados v3.
 contextBridge.exposeInMainWorld('DB', {
-  getAllTransactions: () => ipcRenderer.invoke('db-get-all-transactions'),
-  saveTransaction: (t) => ipcRenderer.invoke('db-save-transaction', t),
-  deleteTransaction: (id) => ipcRenderer.invoke('db-delete-transaction', id),
-  
-  getAllCards: () => ipcRenderer.invoke('db-get-all-cards'),
-  saveCard: (c) => ipcRenderer.invoke('db-save-card', c),
-  deleteCard: (id) => ipcRenderer.invoke('db-delete-card', id),
-  
-  getAllCategories: () => ipcRenderer.invoke('db-get-all-categories'),
-  addCategory: (cat) => ipcRenderer.invoke('db-add-category', cat),
-  updateCategory: (cat) => ipcRenderer.invoke('db-update-category', cat),
-  deleteCategory: (name) => ipcRenderer.invoke('db-delete-category', name),
-  
-  getRecurring: () => ipcRenderer.invoke('db-get-recurring'),
-  saveRecurring: (r) => ipcRenderer.invoke('db-save-recurring', r),
-  deleteRecurring: (id) => ipcRenderer.invoke('db-delete-recurring', id),
-  
-  nuke: () => ipcRenderer.invoke('db-nuke'),
-  seed: () => ipcRenderer.invoke('db-seed'),
-  saveBackup: (json) => ipcRenderer.invoke('sys-save-backup', json)
-})
+    // Transações
+    getAllTransactions: () => ipcRenderer.invoke('legacy-get-transactions'),
+    saveTransaction: (t) => ipcRenderer.invoke('legacy-save-transaction', t),
+    deleteTransaction: (id) => ipcRenderer.invoke('legacy-delete-transaction', id),
+    
+    // Cartões
+    getAllCards: () => ipcRenderer.invoke('legacy-get-cards'),
+    saveCard: (c) => ipcRenderer.invoke('legacy-save-card', c),
+    deleteCard: (id) => ipcRenderer.invoke('legacy-delete-card', id),
+    
+    // Categorias
+    getAllCategories: () => ipcRenderer.invoke('legacy-get-categories'),
+    addCategory: (c) => ipcRenderer.invoke('legacy-add-category', c),
+    deleteCategory: (name) => ipcRenderer.invoke('legacy-delete-category', name),
+    // No legado, addCategory fazia upsert, então update mapeia para add
+    updateCategory: (c) => ipcRenderer.invoke('legacy-add-category', c),
+    
+    // Recorrências
+    getRecurring: () => ipcRenderer.invoke('legacy-get-recurring'),
+    saveRecurring: (r) => ipcRenderer.invoke('legacy-save-recurring', r),
+    deleteRecurring: (id) => ipcRenderer.invoke('legacy-delete-recurring', id)
+});

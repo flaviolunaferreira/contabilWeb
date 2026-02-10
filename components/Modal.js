@@ -5,6 +5,7 @@ import DateUtils from '../utils/DateUtils.js';
 export default class Modal {
   static open(type) {
     const overlay = document.getElementById('modal-overlay');
+    // Garante que nenhum outro modal esteja visível
     document.querySelectorAll('.modal-content').forEach(el => el.classList.add('hidden'));
     
     const modalMap = {
@@ -19,12 +20,13 @@ export default class Modal {
     if (modal && overlay) {
       overlay.classList.remove('hidden');
       modal.classList.remove('hidden');
+      // Força foco no modal para acessibilidade e evitar bugs de tabulação
+      modal.focus();
     } else {
         console.error(`Modal não encontrado: ${type} -> ${modalId}`);
     }
   }
 
-  // Função estática atualizada com Money.js
   static openCardDetails(name, txs, total, paid, pending, filter, nextTotal = 0) {
     this.open('card-details');
     
@@ -34,21 +36,18 @@ export default class Modal {
     const paidEl = document.getElementById('card-details-paid');
     const pendingEl = document.getElementById('card-details-pending');
     const checkedEl = document.getElementById('card-details-checked');
-    const nextTotalEl = document.getElementById('card-details-next'); // Se existir no HTML
+    const nextTotalEl = document.getElementById('card-details-next'); 
     
-    // Helper de formatação seguro
     const fmt = (v) => Money.format(v);
 
     if(titleEl) titleEl.innerText = name;
     if(filterEl) filterEl.innerText = filter ? `Filtrado por: ${filter}` : 'Todas as Categorias';
     
-    // Totais já vêm calculados do script.js ou CartoesView, mas garantimos a formatação
     if(totalEl) totalEl.innerText = fmt(total);
     if(paidEl) paidEl.innerText = fmt(paid);
     if(pendingEl) pendingEl.innerText = fmt(pending);
     if(nextTotalEl) nextTotalEl.innerText = fmt(nextTotal);
 
-    // Calcula o valor conferido (checked) usando Money.js
     const checkedTotal = txs
         .filter(t => t.checked)
         .reduce((a, b) => Money.add(a, b.amount), 0);
@@ -58,13 +57,8 @@ export default class Modal {
     const tbody = document.getElementById('card-details-table');
     if(tbody) {
         tbody.innerHTML = txs.map(t => {
-            // Tratamento visual da data original da compra
-            // Se foi processada pelo DateUtils, t.date deve ser ISO.
-            // Aqui queremos mostrar a data da COMPRA, não a da fatura (effectiveDate)
             const dateObj = DateUtils.parseLocal(t.date);
             const dateStr = dateObj.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'});
-            
-            // Data da fatura (vencimento)
             const dueStr = t.effectiveDate.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'});
 
             return `
@@ -92,9 +86,21 @@ export default class Modal {
 
   static close() {
     const overlay = document.getElementById('modal-overlay');
+    
+    // 1. Remove foco de qualquer input ativo para evitar travamento
+    if (document.activeElement) {
+        document.activeElement.blur();
+    }
+
+    // 2. Esconde overlay
     if(overlay) overlay.classList.add('hidden');
+    
+    // 3. Esconde conteúdos
     document.querySelectorAll('.modal-content').forEach(el => {
         el.classList.add('hidden');
     });
+
+    // 4. Hack para Electron: Força um "reflow" leve para o navegador entender que o mouse está livre
+    window.dispatchEvent(new Event('resize')); 
   }
 }
